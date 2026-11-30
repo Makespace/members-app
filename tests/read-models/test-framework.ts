@@ -286,6 +286,7 @@ export const initTestFramework = async (): Promise<TestFramework> => {
         resolve: frameworkify(commands.troubleTickets.resolve),
         park: frameworkify(commands.troubleTickets.park),
         needsHelp: frameworkify(commands.troubleTickets.needsHelp),
+        postUpdate: frameworkify(commands.troubleTickets.postUpdate),
         setEquipment: frameworkify(commands.troubleTickets.setEquipment),
         editTitle: frameworkify(commands.troubleTickets.editTitle),
       },
@@ -301,11 +302,13 @@ export const initTestFramework = async (): Promise<TestFramework> => {
         setSmallPurchaseAmount: frameworkify(
           commands.purchasingArea.setSmallPurchaseAmount
         ),
+        setAllowance: frameworkify(commands.purchasingArea.setAllowance),
         assignArea: frameworkify(commands.purchasingArea.assignArea),
         unassignArea: frameworkify(commands.purchasingArea.unassignArea),
         addPurchaser: frameworkify(commands.purchasingArea.addPurchaser),
         removePurchaser: frameworkify(commands.purchasingArea.removePurchaser),
         setYearBudget: frameworkify(commands.purchasingArea.setYearBudget),
+        setExtension: frameworkify(commands.purchasingArea.setExtension),
         removeSpend: frameworkify(commands.purchasingArea.removeSpend),
         activate: frameworkify(commands.purchasingArea.activate),
         deactivate: frameworkify(commands.purchasingArea.deactivate),

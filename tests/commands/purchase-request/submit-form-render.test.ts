@@ -216,20 +216,26 @@ describe('purchase request form', () => {
     const page = render(onPage(1));
     const cards = () => [...page.querySelectorAll('.purchase-type-card')];
 
-    it('offers repairs, improvements and member-paid as cards', () => {
-      expect(cards().map(card => card.querySelector('strong')?.textContent)).toStrictEqual([
-        'Repairs & Running Costs',
-        'Improvements',
-        'Member-paid',
+    it('offers maintenance, improvements and both kinds of consumable as cards', () => {
+      expect(
+        cards().map(card =>
+          card.querySelector('strong')?.textContent?.replace(/\s+/g, ' ').trim()
+        )
+      ).toStrictEqual([
+        '⚙️ Maintenance',
+        '✨ Improvements',
+        '🧵 Non-recoverable consumables',
+        '🪙 Recoverable consumables',
       ]);
     });
 
-    it('says only member-paid ones stay out of the yearly budget', () => {
+    it('says only recoverable consumables stay out of the yearly budget', () => {
       expect(
         cards().map(card =>
           card.querySelector('.purchase-type-card__budget')?.textContent?.trim()
         )
       ).toStrictEqual([
+        undefined,
         undefined,
         undefined,
         "Doesn't come out of the yearly budget",

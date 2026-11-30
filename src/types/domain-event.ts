@@ -237,6 +237,34 @@ const PurchasingAreaSmallPurchaseAmountSet = defineEvent(
   }
 );
 
+// No longer recorded: from November 2026 until the 2027 budget system, a
+// single repair of this much or more needed a super user's approval. Kept so
+// events already recorded still read.
+const PurchasingAreaSmallRepairsAmountSet = defineEvent(
+  'PurchasingAreaSmallRepairsAmountSet',
+  {
+    purchasingAreaId: tt.UUID,
+    smallRepairsAmountPence: t.number,
+  }
+);
+
+// A super user sets the yearly allowance every Area is allocated, from a
+// budget year onwards. A purchasing area's usual budget is its areas'
+// allowances added together; see the purchasing read model.
+const PurchasingAllowanceSet = defineEvent('PurchasingAllowanceSet', {
+  fromBudgetYear: t.number,
+  allowancePerAreaPence: t.number,
+});
+
+// An extension to a purchasing area's yearly allowance for one budget year,
+// added on top of its usual budget; 0 removes it. It replaces any budget set
+// for that year with PurchasingAreaYearBudgetSet.
+const PurchasingAreaExtensionSet = defineEvent('PurchasingAreaExtensionSet', {
+  purchasingAreaId: tt.UUID,
+  budgetYear: t.number,
+  extensionPence: t.number,
+});
+
 // A different budget for one calendar year only, e.g. an extension: the
 // usual budget (PurchasingAreaBudgetSet) applies again the year after.
 const PurchasingAreaYearBudgetSet = defineEvent(
@@ -313,7 +341,7 @@ const PurchaseRequestSubmitted = defineEvent('PurchaseRequestSubmitted', {
   purchases: t.readonlyArray(PurchaseCodec),
   justification: t.string,
   isMemberPaidConsumable: t.boolean,
-  // Repairs and running costs, improvements or member-paid; see
+  // Maintenance, improvements, non-recoverable or member-paid consumables; see
   // src/types/purchase-type.ts. Requests sent before it was asked have none.
   purchaseType: tt.withFallback(t.union([PurchaseTypeCodec, t.null]), null),
   // Other areas it affects, whose owners need a chance to give their input.
@@ -919,6 +947,14 @@ const TroubleTicketNeedsHelp = defineEvent('TroubleTicketNeedsHelp', {
   whyDidntWork: t.string,
 });
 
+// Progress on a ticket that doesn't change its status - "I've ordered a new
+// part", "the part is stuck in customs". A ticket can have any number. The
+// submitter is told, like any other change.
+const TroubleTicketUpdatePosted = defineEvent('TroubleTicketUpdatePosted', {
+  ticketId: tt.UUID,
+  update: t.string,
+});
+
 // An owner overrides which equipment a ticket relates to (null re-buckets to
 // Unassigned).
 const TroubleTicketEquipmentSet = defineEvent('TroubleTicketEquipmentSet', {
@@ -985,7 +1021,10 @@ export const events = [
   PurchasingAreaRenamed,
   PurchasingAreaBudgetSet,
   PurchasingAreaSmallPurchaseAmountSet,
+  PurchasingAreaSmallRepairsAmountSet,
+  PurchasingAllowanceSet,
   PurchasingAreaYearBudgetSet,
+  PurchasingAreaExtensionSet,
   PurchasingAreaSpendRecorded,
   PurchasingAreaSpendRemoved,
   AreaAssignedToPurchasingArea,
@@ -1035,6 +1074,7 @@ export const events = [
   TroubleTicketResolved,
   TroubleTicketParked,
   TroubleTicketNeedsHelp,
+  TroubleTicketUpdatePosted,
   TroubleTicketEquipmentSet,
   TroubleTicketTitleEdited,
   TroubleTicketClaimed,
@@ -1085,7 +1125,10 @@ export const DomainEvent = t.union([
   PurchasingAreaRenamed.codec,
   PurchasingAreaBudgetSet.codec,
   PurchasingAreaSmallPurchaseAmountSet.codec,
+  PurchasingAreaSmallRepairsAmountSet.codec,
+  PurchasingAllowanceSet.codec,
   PurchasingAreaYearBudgetSet.codec,
+  PurchasingAreaExtensionSet.codec,
   PurchasingAreaSpendRecorded.codec,
   PurchasingAreaSpendRemoved.codec,
   AreaAssignedToPurchasingArea.codec,
@@ -1135,6 +1178,7 @@ export const DomainEvent = t.union([
   TroubleTicketResolved.codec,
   TroubleTicketParked.codec,
   TroubleTicketNeedsHelp.codec,
+  TroubleTicketUpdatePosted.codec,
   TroubleTicketEquipmentSet.codec,
   TroubleTicketTitleEdited.codec,
   TroubleTicketClaimed.codec,
