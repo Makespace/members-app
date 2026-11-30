@@ -1,9 +1,9 @@
 import {Config} from '../configuration';
+import {receiptFileStore} from '../purchasing/receipt-files';
 import {Dependencies} from '../dependencies';
 import {createRateLimiter} from './rate-limit-sending-of-emails';
 import {sendEmail} from './send-email';
-import * as O from 'fp-ts/Option';
-import createLogger, {LoggerOptions} from 'pino';
+import createLogger, {DestinationStream, LoggerOptions} from 'pino';
 import nodemailer from 'nodemailer';
 import {commitEvent} from './event-store/commit-event';
 import {
@@ -20,10 +20,19 @@ import {rebuildEventTimeline} from '../training-quiz/rebuild-event-timeline';
 import {initSharedReadModel} from '../read-models/shared-state';
 import {lastSync} from '../sync-worker/db/last_sync';
 import {getSheetData, getSheetDataByMemberNumber} from '../sync-worker/db/get_sheet_data';
-import {getTroubleTicketData} from '../sync-worker/db/get_trouble_ticket_data';
 import { initExternalStateDB } from '../sync-worker/external-state-db';
 
-export const initLogger = (conf: Config) => {
+// pino-http logs every request's headers at debug, and production logs at
+// debug, on to Sentry Logs too: without this the bearer tokens (the admin
+// API's, and the one every e-ink display sends once a minute) and members'
+// session cookies would sit in the logs. Redacted here, before any transport.
+const redact = {
+  paths: ['req.headers.authorization', 'req.headers.cookie'],
+  censor: '[redacted]',
+};
+
+// `destination` is for tests; the pino-pretty transport (localhost) ignores it.
+export const initLogger = (conf: Config, destination?: DestinationStream) => {
   let loggerOptions: LoggerOptions;
   loggerOptions = {
     formatters: {
@@ -32,6 +41,7 @@ export const initLogger = (conf: Config) => {
       },
     },
     level: conf.LOG_LEVEL,
+    redact,
   };
 
   if (conf.PUBLIC_URL.includes('localhost')) {
@@ -48,7 +58,9 @@ export const initLogger = (conf: Config) => {
       },
     };
   }
-  return createLogger(loggerOptions);
+  return destination
+    ? createLogger(loggerOptions, destination)
+    : createLogger(loggerOptions);
 };
 
 export const initDependencies = (
@@ -77,6 +89,7 @@ export const initDependencies = (
   const extDB = initExternalStateDB(extDBClient);
 
   const deps: Dependencies = {
+    conf,
     commitEvent: commitEvent(eventDB, logger, sharedReadModel.asyncRefresh),
     getAllEvents: getAllEvents(eventDB),
     getEventByIndex: getEventByIndex(eventDB),
@@ -94,10 +107,7 @@ export const initDependencies = (
     lastQuizSync: lastSync(extDB),
     getSheetData: getSheetData(extDB),
     getSheetDataByMemberNumber: getSheetDataByMemberNumber(extDB),
-    getTroubleTicketData: getTroubleTicketData(
-      extDB,
-      O.fromNullable(conf.TROUBLE_TICKET_SHEET)
-    ),
+    receiptFiles: receiptFileStore(eventDB),
     // getPassedQuizResults: getPassedQuizResults(dbClient),
     // getFailedQuizResults: getFailedQuizResults(dbClient),
   };

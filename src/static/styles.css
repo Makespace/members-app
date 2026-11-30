@@ -191,6 +191,23 @@ textarea {
   box-sizing: border-box;
 }
 
+/* The reset above is written for text-like inputs; applied to checkboxes and
+   radios it turns them into full-width bordered boxes with nothing to click.
+   Give those back their native rendering. Must stay ABOVE .fieldset-item,
+   whose large custom radios deliberately hide the real control. */
+input[type='checkbox'],
+input[type='radio'] {
+  appearance: auto;
+  display: inline-block;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+  accent-color: var(--green-color);
+  cursor: pointer;
+}
+
 button {
   color: white;
   font-size: 120%;
@@ -205,8 +222,9 @@ button:hover {
 }
 
 button:active {
-  position: relative;
-  top: 3px;
+  /* See the note on .button:active: the press nudge must not re-position the
+     element, or a button anchored to a corner walks away from the pointer. */
+  transform: translateY(3px);
 }
 
 a.button,
@@ -230,8 +248,13 @@ a.button:visited {
 }
 
 .button:active {
-  position: relative;
-  top: 3px;
+  /* Nudged down on press by moving the painted button, not by changing how it
+     is positioned. `position: relative` here used to win over the absolute
+     placement of a button anchored to a corner, so the print button on a sign
+     jumped to the bottom of the block on mousedown - out from under the
+     pointer, which meant the click never completed and the link never
+     opened. */
+  transform: translateY(3px);
 }
 
 caption {
@@ -355,6 +378,25 @@ a.page-nav__site-link:hover,
   cursor: pointer;
 }
 
+.page-nav__control[data-page-nav-toggle] {
+  gap: 0.75rem;
+}
+
+.page-nav__chevron {
+  display: none;
+  flex: 0 0 auto;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transform-origin: center;
+}
+
+.page-nav__control[aria-expanded='true'] .page-nav__chevron {
+  transform: rotate(225deg);
+}
+
 .page-nav__control--primary,
 .page-nav__control--primary:visited {
   width: 100%;
@@ -364,8 +406,10 @@ a.page-nav__site-link:hover,
   font-size: 1.125rem;
 }
 
-.page-nav__control--primary:hover {
+.page-nav__control--primary:hover,
+.page-nav__control--primary:active {
   background: var(--link-hover-color);
+  color: white;
 }
 
 .page-nav__control--secondary,
@@ -383,9 +427,9 @@ a.page-nav__site-link:hover,
 }
 
 .page-nav__menu--areas {
-  flex: 0 1 300px;
+  flex: 0 1 210px;
   width: 100%;
-  max-width: 300px;
+  max-width: 210px;
 }
 
 .page-nav__secondary-actions {
@@ -495,6 +539,10 @@ a.page-nav__site-link:hover,
   text-decoration: none;
 }
 
+.page-nav__mobile-menu-toggle {
+  display: none;
+}
+
 .page-nav__panel[hidden] {
   display: none;
 }
@@ -519,16 +567,63 @@ a.page-nav__site-link:hover,
   min-height: 0;
 }
 
+.page-nav__area-column {
+  position: relative;
+  min-height: 0;
+  padding-right: 1rem;
+}
+
 .page-nav__area-list {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  height: 100%;
   min-height: 0;
-  padding-right: 0.5rem;
   overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.page-nav__area-list::-webkit-scrollbar {
+  display: none;
+}
+
+.page-nav__area-scrollbar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 0.75rem;
+  border-radius: 0.375rem;
+  background: var(--tooltip-color);
+  cursor: pointer;
+}
+
+.page-nav__area-scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  left: 2px;
+  min-height: 2rem;
+  border-radius: 0.375rem;
+  background: var(--border-color);
+  cursor: grab;
+  touch-action: none;
+}
+
+.page-nav__area-scrollbar-thumb:hover,
+.page-nav__area-scrollbar-thumb.is-dragging {
+  background: var(--grey-color);
+}
+
+.page-nav__area-scrollbar-thumb.is-dragging {
+  cursor: grabbing;
 }
 
 .page-nav__area-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
   width: 100%;
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--border-color);
@@ -538,6 +633,16 @@ a.page-nav__site-link:hover,
   line-height: 1.35;
   text-align: left;
   cursor: pointer;
+}
+
+.page-nav__area-chevron,
+.page-nav__mobile-back-chevron {
+  display: none;
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
 }
 
 .page-nav__area-button:hover,
@@ -564,6 +669,10 @@ a.page-nav__site-link:hover,
 .page-nav__tools {
   min-width: 0;
   overflow-y: auto;
+}
+
+.page-nav__mobile-area-back {
+  display: none;
 }
 
 .page-nav__tools-panel[data-active="false"] {
@@ -616,6 +725,85 @@ a.page-nav__site-link:hover,
 }
 
 @media screen and (max-width: 48rem) {
+  .page-nav__chevron {
+    display: inline-block;
+  }
+
+  .page-nav.has-mobile-menu:not(.is-mobile-menu-open) .page-nav__menu--areas,
+  .page-nav.has-mobile-menu:not(.is-mobile-menu-open) .page-nav__secondary-actions {
+    display: none;
+  }
+
+  .page-nav__mobile-menu-toggle {
+    order: 1;
+    display: inline-flex;
+    align-self: center;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    min-width: 4.75rem;
+    height: 3.5rem;
+    margin-left: auto;
+    padding: 0.5rem 0.875rem;
+    border: 2px solid var(--link-color);
+    border-bottom-width: 3px;
+    background: white;
+    color: var(--link-color);
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1;
+    transform: translateY(-2px);
+    cursor: pointer;
+  }
+
+  .page-nav__mobile-menu-toggle:hover {
+    background: color-mix(in oklch, white 90%, var(--link-color));
+  }
+
+  .page-nav__mobile-menu-toggle:active {
+    /* The position reset that used to live here was undoing the old global
+       press nudge, which moved buttons rather than painting them moved. The
+       nudge no longer moves anything, so there is nothing to undo. */
+    background: var(--focus-color);
+    color: var(--text-color);
+  }
+
+  .page-nav__mobile-menu-close {
+    position: relative;
+    display: none;
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  .page-nav__mobile-menu-close::before,
+  .page-nav__mobile-menu-close::after {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: currentColor;
+    content: '';
+  }
+
+  .page-nav__mobile-menu-close::before {
+    transform: rotate(45deg);
+  }
+
+  .page-nav__mobile-menu-close::after {
+    transform: rotate(-45deg);
+  }
+
+  .page-nav__mobile-menu-toggle[aria-expanded='true']
+    .page-nav__mobile-menu-label {
+    display: none;
+  }
+
+  .page-nav__mobile-menu-toggle[aria-expanded='true']
+    .page-nav__mobile-menu-close {
+    display: block;
+  }
+
   .page-profile__heading {
     align-items: flex-start;
     flex-direction: column;
@@ -627,7 +815,7 @@ a.page-nav__site-link:hover,
 
   .page-nav__profile {
     order: 1;
-    margin-left: auto;
+    margin-left: 0;
     align-self: center;
   }
 
@@ -651,6 +839,10 @@ a.page-nav__site-link:hover,
     width: 100%;
   }
 
+  .page-nav__control--primary {
+    justify-content: center;
+  }
+
   .page-nav__menu--areas,
   .page-nav__menu--sites {
     flex: 1 1 100%;
@@ -671,6 +863,10 @@ a.page-nav__site-link:hover,
     height: auto;
   }
 
+  .page-nav__panel--areas .page-nav__panel-intro {
+    display: none;
+  }
+
   .page-nav__panel--profile {
     position: absolute;
     top: 100%;
@@ -681,12 +877,77 @@ a.page-nav__site-link:hover,
   }
 
   .page-nav__drilldown {
-    grid-template-columns: 1fr;
+    display: block;
   }
 
   .page-nav__area-list {
-    max-height: 40vh;
-    overflow-y: auto;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .page-nav__area-column {
+    padding-right: 0;
+  }
+
+  .page-nav__area-scrollbar {
+    display: none;
+  }
+
+  .page-nav__tools {
+    display: none;
+    overflow: visible;
+  }
+
+  .page-nav__drilldown.is-showing-tools .page-nav__area-list {
+    display: none;
+  }
+
+  .page-nav__drilldown.is-showing-tools .page-nav__tools {
+    display: block;
+    animation: page-nav-mobile-drill-in 180ms ease-out;
+  }
+
+  .page-nav__drilldown.is-returning-to-areas .page-nav__area-list {
+    animation: page-nav-mobile-drill-back 180ms ease-out;
+  }
+
+  .page-nav__area-chevron {
+    display: inline-block;
+    transform: rotate(-45deg);
+  }
+
+  .page-nav__mobile-area-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    justify-content: flex-start;
+    width: 100%;
+    margin-bottom: 1rem;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--border-color);
+    background: white;
+    color: var(--text-color);
+    font-size: 0.95rem;
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .page-nav__mobile-area-back:hover {
+    border-color: var(--link-color);
+    background: color-mix(in oklch, white 90%, var(--link-color));
+    color: var(--link-hover-color);
+  }
+
+  .page-nav__mobile-area-back:active {
+    background: var(--focus-color);
+    color: var(--text-color);
+  }
+
+  .page-nav__mobile-back-chevron {
+    display: inline-block;
+    transform: rotate(135deg);
   }
 
   .page-nav__tools-header {
@@ -696,6 +957,30 @@ a.page-nav__site-link:hover,
 
   .page-nav__tool-list {
     grid-template-columns: 1fr;
+  }
+}
+
+@keyframes page-nav-mobile-drill-in {
+  from {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes page-nav-mobile-drill-back {
+  from {
+    opacity: 0;
+    transform: translateX(-1rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
   }
 }
 
@@ -712,6 +997,64 @@ fieldset {
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+/* One question on a form: a bold label, an optional grey hint directly under
+   it, then the control. The group carries the spacing between questions, so
+   a hint always reads as belonging to the label above it rather than the
+   field below. */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0 0 2rem;
+}
+
+.form-group > input,
+.form-group > textarea,
+.form-group > .stack > input {
+  margin: 0;
+}
+
+.form-group > .stack {
+  align-self: stretch;
+}
+
+.form-group > select {
+  min-width: 14rem;
+  padding: 0.6rem;
+  border: 2px solid var(--text-color);
+  background: white;
+}
+
+.form-label {
+  font-weight: bold;
+  font-size: 1.15rem;
+  padding: 0;
+}
+
+/* A legend sits outside its fieldset's flex layout, so the gap misses it. */
+legend.form-label {
+  margin-bottom: 0.4rem;
+}
+
+.form-hint {
+  margin: 0;
+  color: var(--grey-color);
+}
+
+/* A button that does something within the form, rather than submitting it. */
+button.button-secondary {
+  margin-top: 0.6rem;
+  color: var(--text-color);
+  font-size: 100%;
+  background: #f3f2f1;
+  border-bottom-color: #929191;
+}
+
+button.button-secondary:hover {
+  background: #dbdad9;
 }
 
 .fieldset-item {
@@ -775,6 +1118,606 @@ label img {
   opacity: 1;
 }
 
+/* Purchase requests: the request form (src/commands/purchase-request/
+   render-submit-form.ts) and a request's own page. */
+.purchase-request {
+  --purchase-panel: #f3f2f1;
+  --purchase-bar-track: #e5e4e2;
+}
+
+.purchase-request [hidden] {
+  display: none !important;
+}
+
+.purchase-request .tag,
+.purchase-outcome {
+  max-width: none;
+}
+
+.purchase-request h1,
+.purchase-request h2,
+.purchase-request p {
+  margin: 0;
+}
+
+.purchase-request input,
+.purchase-request textarea {
+  margin: 0;
+}
+
+.purchase-request textarea {
+  min-height: 7rem;
+  resize: vertical;
+}
+
+.purchase-request__sections {
+  display: flex;
+  flex-direction: column;
+  gap: 2.75rem;
+}
+
+.purchase-request__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.purchase-request__stack > * + *,
+.purchase-request__sections > * + * {
+  margin-block-start: 0;
+}
+
+.purchase-request__tight {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.purchase-request__hint {
+  color: var(--grey-color);
+}
+
+.purchase-request__normal {
+  font-weight: normal;
+}
+
+.purchase-request__fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.purchase-request legend,
+.purchase-field__label {
+  font-weight: bold;
+  font-size: 1.2rem;
+  padding: 0;
+}
+
+.purchase-request__radios {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 0.25rem;
+}
+
+.purchase-request__radios--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 10px 2rem;
+}
+
+.purchase-request .fieldset-item {
+  margin-bottom: 0;
+}
+
+/* The first page's choice of purchase type: three cards, the whole of
+   each one clickable, the chosen one ruled and tinted blue. One column on
+   a phone. */
+.purchase-type-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+@media (min-width: 40rem) {
+  .purchase-type-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .purchase-type-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.purchase-type-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: #fff;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.purchase-type-card input {
+  position: absolute;
+  top: 0.9rem;
+  right: 0.9rem;
+  margin: 0;
+}
+
+.purchase-type-card strong {
+  padding-right: 1.75rem;
+}
+
+.purchase-type-card span {
+  color: var(--grey-color);
+}
+
+.purchase-type-card:hover {
+  border-color: var(--link-color);
+}
+
+.purchase-type-card:has(input:checked) {
+  border-color: var(--link-color);
+  box-shadow: inset 0 0 0 1px var(--link-color);
+  background: #eef4fb;
+}
+
+.purchase-type-card:has(input:focus-visible) {
+  outline: 3px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+/* The area names sit a little further from their radios. */
+/* The other areas, folded away once one is chosen. */
+.purchase-request__other-areas {
+  margin-top: 0.75rem;
+}
+
+.purchase-request__other-areas summary {
+  cursor: pointer;
+  color: var(--link-color);
+  text-decoration: underline;
+  width: fit-content;
+}
+
+.purchase-request__other-areas[open] summary {
+  margin-bottom: 0.5rem;
+}
+
+.purchase-request__radios--areas .fieldset-item input {
+  margin-right: 1.5rem;
+}
+
+.purchase-request .fieldset-item label {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.purchase-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.purchase-money {
+  display: flex;
+  align-items: stretch;
+}
+
+.purchase-money--narrow {
+  max-width: 14rem;
+}
+
+.purchase-money span {
+  display: flex;
+  align-items: center;
+  padding: 0 0.8rem;
+  border: 2px solid var(--text-color);
+  border-right: 0;
+  background: var(--purchase-panel);
+  font-weight: bold;
+}
+
+.purchase-money input {
+  font-variant-numeric: tabular-nums;
+  /* Plain forms space their inputs out; here the £ sits flush. */
+  margin: 0;
+}
+
+.purchase-request__link-button {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link-color);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+  cursor: pointer;
+}
+
+.purchase-request__link-button:hover {
+  background: none;
+  text-decoration-thickness: 3px;
+}
+
+.purchase-question {
+  border-left: 5px solid var(--border-color);
+  padding-left: 1rem;
+}
+
+/* The area's budget as it stands: figures and a spent bar. */
+/* A purchasing area's remaining budget once it has gone below zero: a
+   warning rather than an alarm, as spending can still be approved. Dark
+   enough orange to read as text on white. */
+.budget-overspent {
+  color: #b35a00;
+  font-weight: bold;
+}
+
+.purchase-budget {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding-block: 1rem;
+  border-top: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.purchase-budget dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+
+.purchase-budget dt {
+  color: var(--grey-color);
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.purchase-budget dd {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+}
+
+.purchase-bar {
+  position: relative;
+  height: 1.1rem;
+  background: var(--purchase-bar-track);
+}
+
+.purchase-bar__spent {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--grey-color);
+}
+
+.purchase-bar__limit {
+  position: absolute;
+  top: -0.35rem;
+  bottom: -0.35rem;
+  width: 3px;
+  background: var(--text-color);
+}
+
+.purchase-bar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  color: var(--grey-color);
+  font-size: 0.9rem;
+}
+
+.purchase-swatch {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-right: 0.35rem;
+  vertical-align: -0.05rem;
+}
+
+.purchase-swatch--spent {
+  background: var(--grey-color);
+}
+
+.purchase-swatch--limit {
+  width: 3px;
+  background: var(--text-color);
+}
+
+/* Verdict: green for a consumable, black for the budget, red for a proposal. */
+.purchase-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 3px solid var(--text-color);
+}
+
+.purchase-verdict--consumable {
+  border-color: var(--green-color);
+}
+
+.purchase-verdict--proposal {
+  border-color: var(--red-color);
+}
+
+.purchase-verdict--outside-budget {
+  border-color: var(--link-color);
+}
+
+.purchase-verdict h2 {
+  font-size: 1.5rem;
+}
+
+.purchase-verdict ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+/* One entry per shop or website. */
+.purchase-shop {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 2px solid var(--border-color);
+}
+
+.purchase-shop__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.purchase-shop__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 11rem);
+  gap: 0.75rem;
+}
+
+.purchase-shop .purchase-field__label {
+  font-size: 1.05rem;
+}
+
+/* Items within a shop: a lighter box each, with SKU, quantity and price
+   side by side. */
+.purchase-shop__items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.purchase-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  background: var(--purchase-panel);
+  border-left: 4px solid var(--border-color);
+}
+
+.purchase-item__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+/* The other areas a purchase affects: plain checkboxes, overriding the
+   app-wide full-width input styling. */
+.purchase-other-areas {
+  margin-top: 0.5rem;
+}
+
+ul.purchase-checkboxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.purchase-checkboxes li {
+  margin: 0;
+}
+
+.purchase-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.purchase-checkbox input {
+  appearance: auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--green-color);
+}
+
+.purchase-item__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+/* A finished item folded to one line; clicking or focusing it opens it.
+   Overrides the global green button styling. */
+.purchase-item__summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-color);
+  font: inherit;
+  font-size: 1rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.purchase-item__summary:hover {
+  background: none;
+}
+
+.purchase-item__summary:active {
+  top: 0;
+}
+
+.purchase-item__summary > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.purchase-item__edit {
+  flex: none;
+  color: var(--link-color);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.purchase-item__summary:hover .purchase-item__edit {
+  text-decoration-thickness: 3px;
+}
+
+.purchase-shop__summary {
+  font-size: 1.05rem;
+}
+
+.purchase-shop--collapsed {
+  gap: 0.5rem;
+}
+
+.purchase-item--collapsed {
+  padding-block: 0.5rem;
+}
+
+.purchase-item__row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 7rem) minmax(0, 11rem);
+  gap: 0.75rem;
+}
+
+.purchase-shop__total {
+  font-weight: bold;
+}
+
+/* A request's page: the confirmation box, a summary list and the breakdown
+   of what it buys (src/templates/purchase-breakdown.ts). */
+.purchase-confirmation {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  background: var(--green-color);
+  color: white;
+  text-align: center;
+}
+
+.purchase-confirmation h1 {
+  color: white;
+}
+
+.purchase-confirmation--record {
+  background: var(--purchase-panel);
+  color: var(--text-color);
+}
+
+.purchase-confirmation--record h1 {
+  color: var(--text-color);
+}
+
+.purchase-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+  gap: 0.4rem 1rem;
+  margin: 0;
+}
+
+.purchase-summary dt {
+  font-weight: bold;
+}
+
+.purchase-summary dd {
+  margin: 0;
+}
+
+.purchase-breakdown__scroll {
+  overflow-x: auto;
+}
+
+.purchase-breakdown {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.purchase-breakdown th,
+.purchase-breakdown td {
+  padding: 0.4rem 1rem 0.4rem 0;
+  border-bottom: 1px solid var(--border-color);
+  text-align: left;
+  vertical-align: top;
+}
+
+.purchase-breakdown .purchase-breakdown__number {
+  padding-right: 0;
+  padding-left: 1rem;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.purchase-breakdown__shop th {
+  padding-top: 1.25rem;
+  font-size: 1.1rem;
+}
+
+.purchase-breakdown__subtotal td {
+  font-weight: bold;
+}
+
+.purchase-breakdown tfoot th,
+.purchase-breakdown tfoot td {
+  border-top: 3px solid var(--text-color);
+  border-bottom: 0;
+  font-size: 1.15rem;
+  font-weight: bold;
+}
+
+@media (max-width: 480px) {
+  .purchase-shop__row,
+  .purchase-item__row {
+    grid-template-columns: 1fr;
+  }
+
+  .purchase-budget dl {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 .stack > * + * {
   margin-block-start: 1rem;
 }
@@ -826,6 +1769,16 @@ label img {
 .tag--red {
   background-color: color-mix(in oklch, white 50%, var(--red-color));
   color: color-mix(in oklch, black 50%, var(--red-color));
+}
+
+.tag--super-user {
+  background-color: color-mix(in oklch, white 85%, var(--super-user-color));
+  color: var(--super-user-color);
+}
+
+.tag--blue {
+  background-color: color-mix(in oklch, white 75%, var(--link-color));
+  color: color-mix(in oklch, black 40%, var(--link-color));
 }
 
 /* Click-to-copy text (e.g. email under the owner's name).
@@ -932,6 +1885,63 @@ label img {
 .tooltip:hover .tooltiptext {
   visibility: visible;
   opacity: 1;
+}
+
+/* A defined term, like "Purchase Area": a faint dotted underline, and its
+   meaning in a small box below on hover or focus. Upright, not italic, so it
+   reads as part of the sentence. */
+.defined-term {
+  position: relative;
+  font-style: normal;
+  text-decoration: underline dotted var(--grey-color) 1px;
+  text-underline-offset: 0.2em;
+  cursor: help;
+}
+
+.defined-term:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
+}
+
+.defined-term__meaning {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  width: max-content;
+  max-width: 18rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: normal;
+  line-height: 1.45;
+  color: var(--text-color);
+  background: #fff;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.defined-term:hover .defined-term__meaning,
+.defined-term:focus .defined-term__meaning {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* On a phone, where a box beside the word could run off the screen: tapping
+   the term shows its meaning in a bar along the bottom instead. */
+@media (max-width: 36rem) {
+  .defined-term__meaning {
+    position: fixed;
+    top: auto;
+    left: 1rem;
+    right: 1rem;
+    bottom: 1rem;
+    width: auto;
+    max-width: none;
+  }
 }
 
 /* Utility Classes - Tailwind-inspired spacing */
@@ -1076,4 +2086,4376 @@ label img {
   flex-direction: column;
   justify-content: center;
   padding: 2rem 0;
+}
+/* Trouble ticket cards - make each ticket a distinct, scannable card with a
+   status-coloured left accent. */
+.trouble-ticket-card {
+  border: 1px solid var(--border-color);
+  border-left: 5px solid var(--grey-color);
+  border-radius: 6px;
+  padding: 15px 20px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(11 12 12 / 12%);
+}
+
+.trouble-ticket-card > h3 {
+  margin-top: 0;
+}
+
+.trouble-ticket-card dl {
+  margin: 0;
+}
+
+/* An answer can carry a word the page cannot break - a tracking link a
+   thousand characters long, pasted in from an email - and a grid item's
+   minimum width is its content, so the answer grew past its column and out
+   of the card. Let it break anywhere, and let the column hold it. */
+.trouble-ticket-card dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.trouble-ticket-card--todo {
+  border-left-color: var(--tt-todo);
+}
+
+.trouble-ticket-card--in-progress {
+  border-left-color: var(--tt-in-progress);
+}
+
+.trouble-ticket-card--needs-help {
+  border-left-color: var(--tt-needs-help);
+}
+
+.trouble-ticket-card--parked {
+  border-left-color: var(--tt-parked);
+}
+
+.trouble-ticket-card--resolved {
+  border-left-color: var(--tt-resolved);
+}
+
+/* Before an action is taken, the page says who will be emailed and shows
+   the email itself, word for word. */
+.tt-email-notice {
+  border-left: 5px solid var(--yellow-color);
+  padding: 0.75rem 1rem;
+  background: color-mix(in oklch, white 92%, var(--yellow-color));
+}
+
+.tt-email-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border: 1px solid var(--border-color);
+  font-family: inherit;
+  font-size: 0.95rem;
+}
+
+/* In the change log: who was told about a change, or that nobody was. */
+.tt-emailed {
+  display: block;
+  color: var(--grey-color);
+}
+
+/* Trouble ticket status colours: every status mark - the board's dots and
+   row edges, the filter chips, the card, the change log, the action
+   buttons - takes its colour from here, so a colour means one thing.
+   They stay clear of the equipment safety colours (red, orange, green), so
+   a red mark on the board only ever means a red machine. Needs Help, the
+   one status meant to stand out, is the only strong one; Resolved is a
+   neutral grey because a finished ticket has nothing left to say. */
+:root {
+  --tt-todo: var(--grey-color);
+  --tt-in-progress: var(--link-color);
+  --tt-needs-help: #a15c00;
+  --tt-parked: #8c6d00;
+  --tt-resolved: #6b7378;
+}
+
+/* A ticket's status where it is read rather than clicked: a small dot of
+   colour beside the word, so a column of them stays quiet. Needs Help alone
+   is filled, because it is the one that wants somebody. */
+.tt-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  --tt-status-colour: var(--tt-todo);
+}
+
+.tt-status::before {
+  content: '';
+  flex: none;
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: var(--tt-status-colour);
+}
+
+.tt-status--in-progress {
+  --tt-status-colour: var(--tt-in-progress);
+}
+
+.tt-status--parked {
+  --tt-status-colour: var(--tt-parked);
+}
+
+.tt-status--resolved {
+  --tt-status-colour: var(--border-color);
+  color: var(--grey-color);
+}
+
+.tt-status--needs-help {
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--tt-needs-help);
+  color: #fff;
+  font-weight: 700;
+  --tt-status-colour: #fff;
+}
+
+/* Status badges: the filter chips and the action buttons */
+.tt-badge {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--tt-badge-colour, var(--grey-color));
+}
+
+.tt-badge--todo {
+  --tt-badge-colour: var(--tt-todo);
+}
+
+.tt-badge--in-progress {
+  --tt-badge-colour: var(--tt-in-progress);
+}
+
+.tt-badge--needs-help {
+  --tt-badge-colour: var(--tt-needs-help);
+}
+
+.tt-badge--parked {
+  --tt-badge-colour: var(--tt-parked);
+}
+
+.tt-badge--resolved {
+  --tt-badge-colour: var(--tt-resolved);
+}
+
+/* Card header: badge alongside the title */
+.tt-card__header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tt-card__header h3 {
+  margin: 0;
+}
+
+/* Status filter bar */
+.tt-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* "Showing N tickets" belongs to the heading above it and introduces the
+   filters below, so it sits close under the heading with the room after it.
+   (The filters' own margin: 0 above would otherwise leave them touching.) */
+.stack > .tt-summary {
+  margin-block-start: 0.25rem;
+  margin-block-end: 1rem;
+}
+
+/* Give each filter group clear separation from the previous one. */
+.tt-filters + .tt-filters {
+  margin-block-start: 1rem;
+}
+
+/* Group label sits inline with its chips. A <legend> otherwise renders on its own line
+   inside a flex fieldset; floating it keeps it inline. */
+.tt-filters__legend {
+  float: left;
+  margin: 0 8px 0 0;
+  padding: 0;
+  font-weight: 700;
+}
+
+/* The chips are links, each filtering the board server-side. (They were once
+   checkboxes, drawn at half strength until ticked; that rule outlived them
+   and left every chip looking permanently switched off.) */
+.tt-filter__label {
+  cursor: pointer;
+  user-select: none;
+}
+
+/* Neutral chip used for the "show only" scope filters. */
+.tt-chip {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--text-color);
+  background: #fff;
+  border: 1px solid var(--border-color);
+}
+
+/* The chips are links, and the site's link colours (a:visited, a:hover,
+   a:active) outrank a single class - so a filter you had used before turned
+   its text link-blue, which vanished on the blue In Progress chip. Pin each
+   chip's own colours in every link state, as the action buttons do. */
+.tt-badge.tt-filter__label,
+.tt-badge.tt-filter__label:visited,
+.tt-badge.tt-filter__label:hover,
+.tt-badge.tt-filter__label:active {
+  color: #fff;
+}
+
+.tt-chip.tt-filter__label,
+.tt-chip.tt-filter__label:visited,
+.tt-chip.tt-filter__label:hover,
+.tt-chip.tt-filter__label:active {
+  color: var(--text-color);
+}
+
+/* a:active would otherwise turn a pressed chip or action yellow. */
+.tt-badge.tt-filter__label:active,
+.tt-badge.tt-action:active {
+  background: var(--tt-badge-colour, var(--grey-color));
+  filter: brightness(0.85);
+}
+
+.tt-chip.tt-filter__label:active {
+  background: #fff;
+  filter: brightness(0.92);
+}
+
+.tt-chip .tt-badge__count {
+  background: rgb(11 12 12 / 10%);
+}
+
+/* Count shown inside a status badge / filter chip */
+.tt-badge__count {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-left: 2px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 30%);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Card action buttons (links to the confirmation pages) */
+.tt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Action links styled as status badges. Reset the default link colours so the badge colour
+   shows through in every state. */
+.tt-action,
+.tt-action:visited,
+.tt-action:hover,
+.tt-action:active {
+  color: #fff;
+  text-decoration: none;
+}
+
+.tt-action:hover {
+  filter: brightness(0.92);
+}
+
+/* Ticket change log - a stack of little status-tinted cards. */
+.tt-changelog > .tt-changelog__list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  border-left: 0;
+}
+
+.tt-log-entry {
+  border: 1px solid var(--border-color);
+  border-left: 4px solid var(--grey-color);
+  border-radius: 4px;
+  padding: 8px 12px;
+  margin: 0;
+  background: #fff;
+}
+
+.tt-log-entry small {
+  color: var(--grey-color);
+}
+
+.tt-changelog__details {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.tt-log-entry--todo {
+  border-left-color: var(--tt-todo);
+  background: color-mix(in oklch, white 92%, var(--tt-todo));
+}
+
+.tt-log-entry--in-progress {
+  border-left-color: var(--tt-in-progress);
+  background: color-mix(in oklch, white 92%, var(--tt-in-progress));
+}
+
+.tt-log-entry--needs-help {
+  border-left-color: var(--tt-needs-help);
+  background: color-mix(in oklch, white 92%, var(--tt-needs-help));
+}
+
+.tt-log-entry--parked {
+  border-left-color: var(--tt-parked);
+  background: color-mix(in oklch, white 92%, var(--tt-parked));
+}
+
+.tt-log-entry--resolved {
+  border-left-color: var(--tt-resolved);
+  background: color-mix(in oklch, white 92%, var(--tt-resolved));
+}
+
+/* The board: one row per ticket, so a page of them reads at a glance. The
+   left edge of each row carries its status colour, as the cards did, and
+   resolved rows step back so the open ones stand out. */
+.tt-table th,
+.tt-table td {
+  padding: 0.5rem 1rem 0.5rem 0;
+  vertical-align: top;
+}
+
+/* The board is a wide table and the one page that needs the room, so it
+   alone gets more than the usual column - the heading and filters widen
+   with it, so everything still lines up. */
+body:has(.tt-wrapper) {
+  max-width: 90rem;
+}
+
+/* Close the rows on the right as the status colour closes them on the left,
+   so their rules end at an edge rather than in mid-air. */
+.tt-table th:last-child,
+.tt-table td:last-child {
+  padding-right: 0.6rem;
+}
+
+.tt-table td:last-child {
+  border-right: 1px solid var(--border-color);
+}
+
+/* Opaque, so rows scroll under it rather than through it. A collapsed
+   border does not travel with a sticky cell, hence the inset shadow. */
+.tt-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: white;
+  border-bottom: 0;
+  box-shadow: inset 0 -2px 0 var(--border-color);
+}
+
+.tt-table td:first-child,
+.tt-table th:first-child {
+  padding-left: 0.6rem;
+}
+
+/* A thin edge in the status colour: enough to follow a status down the
+   page without a column of coloured bands. */
+.tt-row td:first-child {
+  border-left: 2px solid var(--tt-todo);
+}
+
+.tt-row--in-progress td:first-child {
+  border-left-color: var(--tt-in-progress);
+}
+
+.tt-row--needs-help td:first-child {
+  border-left-color: var(--tt-needs-help);
+}
+
+.tt-row--parked td:first-child {
+  border-left-color: var(--tt-parked);
+}
+
+/* A finished ticket steps right back: no colour anywhere in the row, its
+   link included (the underline still says it is one). */
+.tt-row--resolved td:first-child {
+  border-left-color: transparent;
+}
+
+.tt-row--resolved,
+.tt-row--resolved a,
+.tt-row--resolved a:visited {
+  color: var(--grey-color);
+}
+
+.tt-row:hover {
+  background: var(--tooltip-color);
+}
+
+/* A title or answer pasted from an email can carry an unbreakable string;
+   let it break rather than push the table off the page. */
+.tt-table__ticket {
+  width: 40%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tt-table__sub {
+  display: block;
+  color: var(--grey-color);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+/* A ticket only the management team can see: one small grey padlock, a
+   yes-or-no fact that needs no colour or box of its own. What it means is
+   on hover and read out to screen readers. */
+.tt-private {
+  display: inline-block;
+  margin-left: 0.25rem;
+  color: var(--grey-color);
+  vertical-align: -0.1em;
+  cursor: help;
+}
+
+.tt-private svg {
+  display: block;
+  width: 0.85em;
+  height: 0.95em;
+  fill: currentColor;
+}
+
+/* Enough of the issue to recognise the ticket; the rest is a click away. */
+.tt-table__issue {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Too narrow for five columns: each ticket becomes a block, its cells
+   stacked and labelled. */
+@media screen and (max-width: 48rem) {
+  .tt-table,
+  .tt-table tbody,
+  .tt-table tr,
+  .tt-table td {
+    display: block;
+    width: auto;
+  }
+
+  .tt-table thead {
+    display: none;
+  }
+
+  .tt-row {
+    border-left: 2px solid var(--tt-todo);
+    border-right: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
+    padding: 0.5rem 0 0.5rem 0.6rem;
+  }
+
+  .tt-row--in-progress {
+    border-left-color: var(--tt-in-progress);
+  }
+
+  .tt-row--needs-help {
+    border-left-color: var(--tt-needs-help);
+  }
+
+  .tt-row--parked {
+    border-left-color: var(--tt-parked);
+  }
+
+  .tt-row--resolved {
+    border-left-color: var(--border-color);
+  }
+
+  .tt-table .tt-row td {
+    border: 0;
+    padding: 0.15rem 0;
+  }
+
+  .tt-table td[data-label='Where']::before,
+  .tt-table td[data-label='Submitted']::before,
+  .tt-table td[data-label='Assigned']::before {
+    content: attr(data-label) ': ';
+    font-weight: bold;
+  }
+
+  .tt-table td[data-label='Where'] .tt-table__sub,
+  .tt-table td[data-label='Submitted'] .tt-table__sub {
+    display: inline;
+  }
+
+  .tt-table td[data-label='Where'] .tt-table__sub::before,
+  .tt-table td[data-label='Submitted'] .tt-table__sub::before {
+    content: ' · ';
+  }
+}
+
+/* Site notification banners (see templates/banners.ts). Types: orange for
+   action needed, green for upcoming events, blue for information. Adjacent
+   banners of the same type alternate the --alt shade for separation. */
+.site-banners {
+  display: flex;
+  flex-direction: column;
+  /* Tuck the stack up towards the nav's Back row (the nav carries 3rem
+     bottom margin) and push the page content clearly below the banners. */
+  margin: -2.25rem 0 2.5rem;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.site-banner {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.65rem 1.25rem;
+  border-bottom: 1px solid rgb(11 12 12 / 15%);
+}
+
+.site-banner__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.site-banner__body a {
+  font-weight: bold;
+  color: inherit;
+}
+
+.site-banner__dismiss button {
+  /* Undo the global button treatment (green fill, 10px/20px padding, 3px
+     bottom border) - that padding floors the width and turns the circle
+     into an oval. */
+  padding: 0;
+  border: none;
+  border-bottom: none;
+  background: #ffffff;
+  border-radius: 50%;
+  width: 1.8rem;
+  height: 1.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+  color: #0b0c0c;
+}
+
+.site-banner__dismiss button:hover {
+  background: #e8e8e8;
+}
+
+.site-banner__dismiss button:active {
+}
+
+.site-banner--action {
+  background: #fa990e;
+  color: #0b0c0c;
+}
+.site-banner--action.site-banner--alt {
+  background: #ffb84d;
+}
+
+.site-banner--event {
+  background: #00703c;
+  color: #ffffff;
+}
+.site-banner--event.site-banner--alt {
+  background: #1e9e63;
+}
+
+.site-banner--info {
+  background: #1d70b8;
+  color: #ffffff;
+}
+.site-banner--info.site-banner--alt {
+  background: #4d94d1;
+}
+
+/* A label wrapping a native checkbox + text. The global input reset
+   (appearance:none, width:100%, display:block) turns bare checkboxes into
+   invisible full-width blocks; restore native rendering inside these rows. */
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  cursor: pointer;
+}
+
+.checkbox-row input[type='checkbox'],
+.checkbox-row input[type='radio'] {
+  flex: none;
+}
+/* Timeline - vertical list of tasks with circular markers (see templates/timeline.ts).
+   Heading items are larger nodes; the line runs continuously behind the markers. */
+.timeline {
+  --timeline-marker-size: 1.125rem;
+  --timeline-heading-marker-size: 1.625rem;
+  --timeline-line-x: calc(var(--timeline-heading-marker-size) / 2);
+}
+
+.timeline__item {
+  position: relative;
+  padding-left: calc(var(--timeline-heading-marker-size) + 0.875rem);
+  padding-bottom: 1.25rem;
+}
+
+.timeline__item:last-child {
+  padding-bottom: 0;
+}
+
+.timeline__item::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--timeline-line-x) - 1px);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--border-color);
+}
+
+.timeline__item:first-child::before {
+  top: 0.4rem;
+}
+
+.timeline__item:last-child::before {
+  bottom: auto;
+  height: 0.4rem;
+}
+
+.timeline__item:only-child::before {
+  display: none;
+}
+
+.timeline__marker {
+  position: absolute;
+  left: calc(var(--timeline-line-x) - var(--timeline-marker-size) / 2);
+  top: 0.2rem;
+  width: var(--timeline-marker-size);
+  height: var(--timeline-marker-size);
+  border-radius: 50%;
+  border: 2px solid var(--grey-color);
+  background: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+.timeline__item--complete .timeline__marker {
+  border-color: var(--green-color);
+  background: var(--green-color);
+  color: white;
+}
+
+.timeline__item--complete .timeline__content {
+  color: var(--grey-color);
+}
+
+.timeline__item--in-progress .timeline__marker {
+  border-color: var(--green-color);
+  background: radial-gradient(circle, var(--green-color) 45%, white 46%);
+}
+
+.timeline__item--heading {
+  --timeline-heading-gap: 2rem;
+  padding-top: var(--timeline-heading-gap);
+}
+
+.timeline__item--heading:first-child {
+  --timeline-heading-gap: 0rem;
+}
+
+.timeline__item--heading .timeline__marker {
+  left: 0;
+  top: calc(var(--timeline-heading-gap) + 0.3rem);
+  width: var(--timeline-heading-marker-size);
+  height: var(--timeline-heading-marker-size);
+  border-width: 3px;
+  border-color: var(--text-color);
+  font-size: 0.9rem;
+}
+
+.timeline__item--heading.timeline__item--complete .timeline__marker {
+  border-color: var(--green-color);
+  background: var(--green-color);
+}
+
+
+/* Breathing room between the last category radio and whatever follows it
+   (typically the submit button). */
+/* The Owner page (queries/admin): a ledger, one row per area and per machine
+   it holds that the owner trains on. Rows share one grid so the numbers line
+   up down the page; hairlines part the areas; links are quiet text; zeros are
+   grey so the counts that need looking at stand out. */
+
+/* Above the ledger: cards linking into the owner's guide. Three across where
+   there's room, stacked on a phone; the whole card is the link. Element in
+   the selector to outrank the ul[class] reset. */
+ul.guide-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-cards > li {
+  margin: 0;
+}
+
+.guide-cards a,
+.guide-cards a:visited {
+  display: block;
+  height: 100%;
+  padding: 0.75rem 1rem;
+  color: var(--text-color);
+  text-decoration: none;
+  background-color: color-mix(in oklch, white 94%, var(--green-color));
+  border: 1px solid color-mix(in oklch, white 55%, var(--green-color));
+}
+
+.guide-cards a:hover {
+  border-color: var(--green-color);
+  background-color: color-mix(in oklch, white 88%, var(--green-color));
+}
+
+.guide-cards__title {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--link-color);
+  text-decoration: underline;
+}
+
+.guide-cards__title i {
+  color: var(--green-color);
+  margin-right: 0.35rem;
+}
+
+.guide-cards__summary {
+  color: var(--grey-color);
+}
+
+/* The owner's guide: contents in a sticky sidebar beside the text, or above
+   it on a narrow screen. */
+.owners-guide {
+  /* One column, never wider than the screen, until there's room for the
+     contents beside the text. */
+  grid-template-columns: minmax(0, 1fr);
+  /* Pale tints, after the training checklists: blue for what the guide
+     knows about your areas, yellow for notes in the margin. */
+  --owners-guide-data: #eef4fb;
+  --owners-guide-data-edge: #c9d9ec;
+  --owners-guide-note: #fbf5e1;
+  --owners-guide-note-edge: #e8d8a4;
+  --owners-guide-note-mark: #8a6a1c;
+  display: grid;
+  gap: 2rem;
+}
+
+@media (min-width: 48rem) {
+  .owners-guide {
+    grid-template-columns: 13rem minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .owners-guide__toc {
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+.owners-guide__toc {
+  border-left: 3px solid var(--green-color);
+  padding-left: 1rem;
+}
+
+.owners-guide__toc-heading {
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--grey-color);
+  margin-bottom: 0.5rem;
+}
+
+.owners-guide__toc ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.owners-guide__toc li + li {
+  margin-top: 0.5rem;
+}
+
+/* The headings within a section, under it in the contents: smaller and
+   quieter, so the sections still stand out. */
+.owners-guide__toc ol.owners-guide__toc-sub {
+  margin-top: 0.35rem;
+  padding-left: 1rem;
+  list-style: none;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.owners-guide__toc .owners-guide__toc-sub li + li {
+  margin-top: 0.35rem;
+}
+
+.owners-guide__section,
+.owners-guide__subheading {
+  scroll-margin-top: 1rem;
+}
+
+/* Arriving from a card or the contents, the box flashes up to show where
+   you've landed, then fades so it doesn't sit round the section for the rest
+   of the read. */
+.owners-guide__section:target,
+.owners-guide__subheading:target {
+  animation: owners-guide-target-flash 1.8s ease-out forwards;
+}
+
+@keyframes owners-guide-target-flash {
+  0% {
+    outline-color: transparent;
+    outline-width: 3px;
+  }
+  8% {
+    outline-color: var(--border-color);
+    outline-width: 6px;
+  }
+  25%,
+  45% {
+    outline-color: var(--border-color);
+    outline-width: 3px;
+  }
+  100% {
+    outline-color: transparent;
+    outline-width: 3px;
+  }
+}
+
+/* Without motion, a box that vanished at once would be no help: keep it. */
+@media (prefers-reduced-motion: reduce) {
+  .owners-guide__section:target,
+  .owners-guide__subheading:target {
+    animation: none !important;
+  }
+}
+
+.owners-guide__section h2 i {
+  color: var(--green-color);
+  margin-right: 0.35rem;
+}
+
+/* The one-line summary under each heading: there to orient, so quieter than
+   the explanation that follows it. */
+.owners-guide__summary {
+  font-size: 1rem;
+  color: var(--grey-color);
+}
+
+/* What the guide knows about the reader's own areas, set apart from the
+   explanation by a pale tint and a hairline edge, after the callouts in the
+   training checklists, rather than by a heavy rule: a distinction, not a
+   barricade. */
+.owners-guide__yours {
+  background: var(--owners-guide-data);
+  border: 1px solid var(--owners-guide-data-edge);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+}
+
+.owners-guide__yours > * + * {
+  margin-top: 0.5rem;
+}
+
+.owners-guide__yours-heading {
+  margin: 0;
+}
+
+/* Where the guide would show a logged-out reader their own areas: the shape
+   of what's there, outlined in dots, and what logging in would show. */
+.owners-guide__log-in-to-see {
+  border: 2px dotted var(--border-color);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  color: var(--grey-color);
+}
+
+/* Rules only where they help the eye along a row, and faint at that. */
+.owners-guide__yours table {
+  width: 100%;
+  background: none;
+}
+
+.owners-guide__yours th,
+.owners-guide__yours td {
+  border: 0;
+  padding: 0.4rem 1rem 0.4rem 0;
+  vertical-align: top;
+}
+
+.owners-guide__yours th:last-child,
+.owners-guide__yours td:last-child {
+  padding-right: 0;
+}
+
+.owners-guide__yours th {
+  font-size: 0.875rem;
+  font-weight: normal;
+  color: var(--grey-color);
+}
+
+.owners-guide__yours tbody tr + tr td {
+  border-top: 1px solid var(--owners-guide-data-edge);
+}
+
+.owners-guide__yours p {
+  margin: 0;
+}
+
+.owners-guide__requests {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.owners-guide__purchasers {
+  display: block;
+  font-size: 0.875rem;
+}
+
+.owners-guide__requests li + li {
+  margin-top: 0.25rem;
+}
+
+/* The kinds of purchase, three cards across, each a name and a line on
+   what it covers; one column on a phone. The element is named to outrank
+   the reset's ul[class]. */
+ul.owners-guide__kinds {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+  padding: 0;
+}
+
+@media (min-width: 36rem) {
+  ul.owners-guide__kinds {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.owners-guide__kinds > li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--owners-guide-data-edge);
+  border-radius: 6px;
+  background: #fff;
+  line-height: 1.5;
+}
+
+.owners-guide__kinds > li > strong {
+  line-height: 1.3;
+}
+
+.owners-guide__kinds > li > span {
+  color: var(--grey-color);
+  font-size: 0.875rem;
+}
+
+/* A tinted box for a note or an aside, in the margin notes' colours. It
+   keeps the section's usual gap above it. */
+.owners-guide__box {
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  background: var(--owners-guide-note);
+  border: 1px solid var(--owners-guide-note-edge);
+  border-radius: 6px;
+}
+
+.owners-guide__box > i {
+  margin-right: 0.25rem;
+  color: var(--owners-guide-note-mark);
+}
+
+/* A sentence with an aside about it beside it on a wide screen, or under it
+   on a phone. */
+.owners-guide__beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.owners-guide__beside > * {
+  margin: 0;
+}
+
+@media (min-width: 40rem) {
+  .owners-guide__beside {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
+    column-gap: 2rem;
+  }
+}
+
+/* A little more room either side of it than between paragraphs, so the
+   kinds of spending, the allowance and your own Purchase Areas read as
+   separate steps. */
+.owners-guide__section > .owners-guide__beside,
+.owners-guide__section > .owners-guide__beside + * {
+  margin-block-start: 2rem;
+}
+
+/* The four conditions owners decide for themselves, as small cards two to
+   a row: the money ones first, tinted green, then safety and other Areas,
+   tinted amber, each with its icon. One column on a phone, in the same
+   order. The element is named to outrank the reset's ul[class]. */
+ul.owners-guide__conditions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+  padding: 0;
+}
+
+@media (min-width: 36rem) {
+  ul.owners-guide__conditions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.owners-guide__condition {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid;
+  border-radius: 6px;
+  line-height: 1.4;
+}
+
+.owners-guide__condition > i {
+  flex: none;
+  width: 1.1em;
+  text-align: center;
+}
+
+.owners-guide__condition--money {
+  background: #f0f7f2;
+  border-color: #c8e0cf;
+}
+
+.owners-guide__condition--money > i {
+  color: var(--green-color);
+}
+
+.owners-guide__condition--care {
+  background: #fdf7e6;
+  border-color: #ebdba6;
+}
+
+.owners-guide__condition--care > i {
+  color: #8a6a1c;
+}
+
+.owners-guide__muted {
+  color: var(--grey-color);
+}
+
+.owners-guide__your-areas {
+  display: block;
+  font-size: 0.875rem;
+}
+
+
+.owners-guide__money {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* How much of the year's budget is spent: thin, so it reads as a hint
+   under the figure rather than a chart of its own. */
+.owners-guide__bar {
+  display: block;
+  height: 4px;
+  margin-top: 0.3rem;
+  margin-left: auto;
+  width: 8rem;
+  background: var(--owners-guide-data-edge);
+}
+
+.owners-guide__bar-spent {
+  display: block;
+  height: 100%;
+  background: var(--grey-color);
+}
+
+.owners-guide__bar-spent--over {
+  background: #b35a00;
+}
+
+/* This year's spending a month at a time, beside the count of purchases. */
+.owners-guide__sparkline {
+  display: block;
+  margin-top: 0.3rem;
+}
+
+.owners-guide__spark {
+  fill: var(--grey-color);
+}
+
+.owners-guide__spark--none {
+  fill: var(--owners-guide-data-edge);
+}
+
+/* Margin notes, as in the training checklists: a small numbered mark in the
+   text, and the note in a tinted box beside it on a wide screen, or just
+   after it on a narrow one. */
+.owners-guide__note-mark,
+.owners-guide__note > sup {
+  color: var(--owners-guide-note-mark);
+  font-weight: bold;
+  /* So the mark doesn't push its line further from the one above. */
+  line-height: 0;
+}
+
+.owners-guide__note {
+  display: block;
+  margin: 0.5rem 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  background: var(--owners-guide-note);
+  border: 1px solid var(--owners-guide-note-edge);
+  border-radius: 6px;
+}
+
+/* The margin beside the text, for notes, is optional: a section keeps its
+   full width unless it has a margin note in it, in which case its text
+   narrows to make room for the notes. A note is written as
+     <sup class="owners-guide__note-mark">1</sup><span class="owners-guide__note"
+       role="note"><sup>1</sup> ...</span>
+   straight after the words it's about. The page is never wider than 60rem,
+   so this is "wide enough for a margin beside the text". */
+@media (min-width: 60rem) {
+  .owners-guide__section:has(.owners-guide__note) {
+    padding-right: 14rem;
+  }
+
+  /* Pulled up by its own padding and border, so its first line of text
+     sits level with the line that refers to it. */
+  .owners-guide__note {
+    float: right;
+    clear: right;
+    width: 12.5rem;
+    margin: calc(-0.5rem - 1px) -14rem 0 0;
+  }
+}
+
+/* On a phone, each Purchase Area is a small block rather than a row: name,
+   then each figure on its own line under a label. */
+@media (max-width: 36rem) {
+  .owners-guide__yours thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .owners-guide__yours table,
+  .owners-guide__yours tbody,
+  .owners-guide__yours tr,
+  .owners-guide__yours td {
+    display: block;
+  }
+
+  .owners-guide__yours tbody tr {
+    padding: 0.5rem 0;
+  }
+
+  .owners-guide__yours tbody tr + tr td {
+    border-top: 0;
+  }
+
+  .owners-guide__yours tbody tr + tr {
+    border-top: 1px solid var(--owners-guide-data-edge);
+  }
+
+  .owners-guide__yours td {
+    padding: 0.15rem 0;
+  }
+
+  .owners-guide__yours td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.875rem;
+    color: var(--grey-color);
+  }
+
+  .owners-guide__yours .owners-guide__money {
+    text-align: left;
+    white-space: normal;
+  }
+
+  .owners-guide__bar {
+    margin-left: 0;
+  }
+}
+
+/* A section not written yet: said quietly, not boxed. */
+.owners-guide__placeholder {
+  color: var(--grey-color);
+  font-style: italic;
+}
+
+.owner-ledger__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5rem 7rem 4.5rem 5rem;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+}
+
+.owner-ledger__head {
+  font-size: 0.85rem;
+  color: var(--grey-color);
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.owner-ledger__area {
+  padding: 0.9rem 0 0.6rem;
+  border-bottom: 1px solid color-mix(in oklch, white 55%, var(--border-color));
+}
+
+.owner-ledger__area-name {
+  font-size: 1.2rem;
+  margin: 0;
+}
+
+.owner-ledger__row--machine {
+  margin-top: 0.75rem;
+  padding-left: 1.25rem;
+}
+
+.owner-ledger__caption {
+  color: var(--grey-color);
+  font-size: 0.85rem;
+}
+
+.owner-ledger__links {
+  font-size: 0.9rem;
+  margin-top: 0.15rem;
+}
+
+.owner-ledger__number {
+  font-variant-numeric: tabular-nums;
+}
+
+.owner-ledger__count {
+  font-size: 1.3rem;
+  line-height: 1.2;
+}
+
+.owner-ledger__number--none {
+  color: color-mix(in oklch, white 45%, var(--grey-color));
+}
+
+.owner-ledger__aside {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--grey-color);
+}
+
+/* Said once in the heading on a wide screen; beside each number where the
+   row stacks. */
+.owner-ledger__label {
+  display: none;
+}
+
+@media screen and (max-width: 48rem) {
+  .owner-ledger__head {
+    display: none;
+  }
+
+  /* The name across the top, then the numbers side by side beneath it. */
+  .owner-ledger__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+  }
+
+  .owner-ledger__name {
+    flex-basis: 100%;
+  }
+
+  /* Each number carries its own label here. */
+  .owner-ledger__row.owner-ledger__head {
+    display: none;
+  }
+
+  .owner-ledger__number:empty {
+    display: none;
+  }
+
+  .owner-ledger__count {
+    font-size: 1.1rem;
+  }
+
+  .owner-ledger__label {
+    display: inline;
+    margin-left: 0.25rem;
+    color: var(--grey-color);
+    font-size: 0.85rem;
+  }
+
+  .owner-ledger__aside {
+    display: inline;
+    margin-left: 0.35rem;
+  }
+}
+
+.eq-cat-choices {
+  margin-bottom: 1.5rem;
+}
+
+/* Equipment sticker-category badges (red / orange / green). */
+.eq-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 700;
+}
+
+/* Shape carries the category as well as colour, so the three are told apart
+   without relying on colour vision: triangle = red, square = orange,
+   circle = green. Each category sets its own shape and colour together. */
+.eq-cat__dot {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+/* Standing alone before an equipment name, the marker needs its own gap -
+   there is no flex container to space it. */
+.eq-cat__dot--standalone {
+  margin-right: 0.45rem;
+}
+
+/* A clipped triangle carries no border: a border would be clipped with it. */
+.eq-cat--red .eq-cat__dot,
+.eq-cat__dot--standalone.eq-cat--red {
+  width: 0.85rem;
+  background: var(--red-color);
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+}
+
+.eq-cat--orange .eq-cat__dot,
+.eq-cat__dot--standalone.eq-cat--orange {
+  background: #fa990e;
+  border: 1px solid color-mix(in oklch, black 25%, transparent);
+  border-radius: 2px;
+}
+
+.eq-cat--green .eq-cat__dot,
+.eq-cat__dot--standalone.eq-cat--green {
+  background: var(--green-color);
+  border: 1px solid color-mix(in oklch, black 25%, transparent);
+  border-radius: 50%;
+}
+
+/* An area's title on /areas, with its "Manage area" button beside it. */
+.area-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.area-heading h2 {
+  margin: 0;
+}
+
+/* An area's equipment in categories: one collapsed section each, its name
+   followed by how many red, orange and green items it holds. Only the name
+   reads as the link; the tally is plain text. */
+.area-eq-groups {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.area-eq-group > summary {
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.area-eq-group__name {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.area-eq-group > summary:hover .area-eq-group__name {
+  text-decoration-thickness: 3px;
+}
+
+.area-eq-group__counts {
+  display: inline-flex;
+  gap: 0.75rem;
+  margin-left: 0.75rem;
+  color: var(--text-color);
+}
+
+/* The manage-area page: each action's button with a line about it. */
+.manage-area__action {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.manage-area__action p {
+  margin: 0;
+}
+
+.manage-area__action .button {
+  min-width: 15rem;
+  text-align: center;
+}
+
+/* The equipment-categories page: the list of categories, the add box, and
+   the table with one radio column per category. The table scrolls sideways
+   on its own when an area has more categories than fit. */
+.area-categories__list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.area-categories__list li {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.area-categories__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+/* The table scrolls inside its own box, at most three-quarters of the
+   window tall, so
+   its header row can stay pinned: a sticky header only sticks within its
+   nearest scrolling box, and this box has to scroll sideways anyway for
+   areas with many categories. */
+.area-categories__table-wrap {
+  overflow: auto;
+  max-height: 75vh;
+}
+
+/* Opaque, so rows scroll under it rather than through it. A collapsed
+   border does not travel with a sticky cell, hence the inset shadow. */
+.area-categories__table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: white;
+  border-bottom: 0;
+  box-shadow: inset 0 -2px 0 var(--border-color);
+}
+
+/* Save stays on screen, pinned to the bottom of the window, until the
+   form ends. */
+.area-categories__save {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 0.75rem 0;
+  background: white;
+  border-top: 1px solid var(--border-color);
+}
+
+.area-categories__table .area-categories__choice {
+  text-align: center;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+/* The whole cell is the click target, not just the radio. */
+.area-categories__choice label {
+  display: block;
+  cursor: pointer;
+}
+
+.area-categories__table tbody tr:hover {
+  background: var(--tooltip-color);
+}
+
+/* The member-facing "report a problem" form. Questions are grouped with room
+   to breathe; hints sit quietly under their labels. */
+.tt-form__question {
+  margin-bottom: 2rem;
+}
+
+.tt-form__hint {
+  color: var(--grey-color);
+  display: block;
+}
+
+.tt-form select {
+  display: block;
+  width: 100%;
+  margin: 0.5rem 0 0;
+  padding: 0.8rem;
+  border: 2px solid var(--text-color);
+  background: white;
+  box-sizing: border-box;
+}
+
+.tt-form textarea,
+.tt-form input[type='text'] {
+  margin-bottom: 0;
+}
+
+.tt-form__closing {
+  border-left: 5px solid var(--border-color);
+  padding: 0.5rem 0 0.5rem 1rem;
+  color: var(--grey-color);
+}
+
+/* For somebody not logged in. */
+.tt-form__log-in {
+  border-left: 5px solid #1d70b8;
+  padding: 0.5rem 0 0.5rem 1rem;
+}
+
+.tt-form__about-you {
+  border: 2px solid var(--border-color);
+  padding: 1rem;
+}
+
+.tt-form__about-you input[type='email'] {
+  margin-bottom: 0;
+}
+
+/* The spam trap: off the page rather than display:none, which some bots
+   know to skip. */
+.tt-form__trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.public-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background: #fa990e;
+}
+
+.public-page {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+/* A step down from a button: "log in to ..." and "... without logging in"
+   are the way round, not the thing the page is for. Orange outline, the
+   colour the app uses for "this asks something of you", and not filled. */
+a.button-outline,
+a.button-outline:visited,
+button.button-outline {
+  display: inline-block;
+  padding: 8px 18px;
+  border: 2px solid #b35f00;
+  border-radius: 2px;
+  background: transparent;
+  color: #8a4900;
+  text-decoration: none;
+  font-size: 110%;
+  cursor: pointer;
+}
+
+a.button-outline:hover,
+button.button-outline:hover {
+  background: color-mix(in oklch, white 90%, #b35f00);
+  color: #6e3a00;
+}
+
+.log-in__without {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.tag--meetup {
+  background-color: #f6dbe0;
+  color: #9b1d36;
+  max-width: none;
+  margin-left: 0.4rem;
+}
+
+.tt-claim__summary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+}
+
+.tt-claim__summary dd {
+  margin: 0;
+}
+
+/* Trouble tickets landing: two cards side by side, stacking on narrow
+   screens. */
+.tt-home {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: 1fr;
+}
+
+@media screen and (min-width: 48rem) {
+  .tt-home {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.tt-home__card {
+  border: 2px solid var(--border-color);
+  padding: 1.5rem;
+}
+
+.tt-home__card h2 {
+  margin-top: 0;
+}
+
+.tt-home__stats {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.tt-home__stat {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.tt-home__stat-count {
+  font-size: 1.6rem;
+  line-height: 1.2;
+  min-width: 2.5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tt-home__note {
+  color: var(--grey-color);
+}
+
+/* The equipment search on the report form: unmistakably a search box, set
+   apart from the dropdowns below it. */
+.tt-search {
+  margin-bottom: 0.5rem;
+}
+
+.tt-search__label {
+  font-weight: 700;
+}
+
+.tt-search__field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 2px solid var(--text-color);
+  background: white;
+  padding: 0 0.8rem;
+  margin-top: 0.5rem;
+}
+
+.tt-search__icon {
+  flex: none;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.tt-search__field input[type='search'] {
+  border: 0;
+  margin: 0;
+  padding: 0.8rem 0;
+  width: 100%;
+  appearance: none;
+}
+
+.tt-search__field input[type='search']:focus-visible {
+  outline: none;
+}
+
+.tt-search__field:focus-within {
+  outline: var(--focus-color) solid 3px;
+}
+
+.tt-form__or {
+  color: var(--grey-color);
+  margin: 0.25rem 0 0.5rem;
+}
+
+/* The report form's area and equipment picker: each step folds to one line
+   naming what has been chosen, and opens onto a grid of tiles. An area that
+   sorts its equipment into categories opens onto one folded section per
+   category instead. */
+.tt-picker {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.tt-picker__step {
+  border: 2px solid var(--text-color);
+  background: white;
+}
+
+.tt-picker details > *:not(summary) {
+  border-left: 0;
+}
+
+.tt-picker__step > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+  padding: 0.8rem;
+  color: var(--text-color);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tt-picker__step > summary::before {
+  content: '▸';
+  color: var(--link-color);
+}
+
+.tt-picker__step[open] > summary::before {
+  content: '▾';
+}
+
+.tt-picker__label {
+  color: var(--grey-color);
+}
+
+.tt-picker__chosen {
+  font-weight: 700;
+  color: var(--link-color);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.tt-picker__step > summary:hover .tt-picker__chosen {
+  text-decoration-thickness: 3px;
+}
+
+.tt-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.5rem;
+  padding: 0 0.8rem 0.8rem;
+}
+
+.tt-groups {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0 0.8rem 0.8rem;
+}
+
+.tt-group > summary {
+  padding: 0.4rem 0;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tt-group__name {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.tt-group__count {
+  margin-left: 0.5rem;
+  color: var(--grey-color);
+  font-size: 0.9rem;
+}
+
+.tt-group .tt-grid {
+  padding: 0.25rem 0 0.75rem;
+}
+
+.tt-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 3.5rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--border-color);
+  background: white;
+  color: var(--text-color);
+  font: inherit;
+  text-align: left;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.tt-tile:hover {
+  border-color: var(--text-color);
+  background: white;
+}
+
+.tt-tile:active {
+  transform: none;
+}
+
+/* The radio itself is hidden; the tile's border shows the choice. */
+.tt-tile input[type='radio'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.tt-tile:focus-within,
+.tt-tile:focus-visible {
+  outline: var(--focus-color) solid 3px;
+}
+
+.tt-tile[aria-pressed='true'],
+.tt-tile:has(input:checked) {
+  border-color: var(--link-color);
+  box-shadow: inset 0 0 0 2px var(--link-color);
+  background: #eef4fa;
+}
+
+.tt-tile__meta {
+  color: var(--grey-color);
+}
+
+.tt-tile--other {
+  min-height: 0;
+  padding: 0.6rem 0.8rem;
+}
+
+/* Mailbox: a conversation reads top to bottom, each message set apart. */
+.mailbox__count {
+  color: var(--grey-color);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.mailbox__message {
+  border-left: 5px solid var(--border-color);
+  padding: 0.75rem 0 0.75rem 1rem;
+}
+
+.mailbox__meta {
+  color: var(--grey-color);
+}
+
+/* Email HTML renders in a sandboxed frame, sized to its content by the page
+   so it sits in the flow like any other block rather than scrolling. The
+   height here only applies until that measurement runs. */
+.email-html {
+  display: block;
+  width: 100%;
+  height: 8rem;
+  border: 0;
+  background: transparent;
+}
+
+.mailbox__view-options small {
+  display: block;
+  color: var(--grey-color);
+}
+
+/* Quoted history is folded away by default: without this, reading a thread
+   means reading its first message once per reply. */
+.email-quoted {
+  margin-top: 0.5rem;
+}
+
+.email-quoted > summary {
+  font-size: 0.9rem;
+}
+
+.email-quoted .email-body {
+  color: var(--grey-color);
+}
+
+/* Email addresses and subjects do not wrap on their own, so without a fixed
+   layout the mailbox table grows past the page. */
+.mailbox-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.mailbox-table th,
+.mailbox-table td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.mailbox-table th:nth-child(1),
+.mailbox-table td:nth-child(1) {
+  width: 7rem;
+}
+
+.mailbox-table th:nth-child(2),
+.mailbox-table td:nth-child(2) {
+  width: 22%;
+}
+
+.mailbox-table th:nth-child(3),
+.mailbox-table td:nth-child(3) {
+  width: 26%;
+}
+
+/* The actions are two small icons; under a fixed layout an unsized column
+   takes an equal share of what is left, which was most of the preview's
+   room. Pinned to what the icons need, the preview gets the rest. */
+.mailbox-table th:nth-child(5),
+.mailbox-table td:nth-child(5) {
+  width: 4.5rem;
+}
+
+/* The preview is a hint, not the message: two lines is plenty. The clamp
+   lives on a span inside the cell - putting display:-webkit-box on the td
+   itself takes it out of the table layout, and the row falls apart. */
+.mailbox-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--grey-color);
+}
+
+/* Why a conversation was hidden, shown when filtered mail is revealed. */
+.mailbox__filtered {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in oklch, white 85%, var(--grey-color));
+  color: var(--text-color);
+  white-space: nowrap;
+}
+
+/* The archive buttons, small and quiet wherever they appear: the page is
+   about the conversation, not the buttons. */
+.mailbox__action {
+  display: inline-block;
+  margin: 0;
+}
+
+/* A marked row says so at a glance, wherever it is shown: faint green once
+   resolved, faint yellow for anything put out of sight - by a rule or by
+   hand. Pressing a button colours the row in place; it does not vanish. */
+.mailbox-row--resolved {
+  background: #e9f5ea;
+}
+
+.mailbox-row--hidden {
+  background: #fdf6dc;
+}
+
+/* Only one of the cell's two states shows at a time, and the mark waits
+   unseen until there is something to say - their own display rules would
+   otherwise override the hidden attribute. */
+.mailbox__state[hidden],
+.mailbox__archived-mark[hidden] {
+  display: none;
+}
+
+/* An icon, not a button: the global button treatment (green fill, heavy
+   padding, bottom border) is undone so each is a small quiet glyph that
+   says what it does on hover. */
+.mailbox__action .mailbox__icon-button {
+  padding: 4px 6px;
+  border: none;
+  border-bottom: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--grey-color);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mailbox__action .mailbox__icon-button:hover,
+.mailbox__action .mailbox__icon-button:focus-visible {
+  color: var(--text-color);
+  background: color-mix(in oklch, white 85%, var(--grey-color));
+}
+
+/* In the list they keep to their own cell, two across, so three or four
+   buttons stay a small block beside the row rather than a long strip that
+   pushes the subject out of the way. */
+.mailbox__actions {
+  vertical-align: top;
+  width: 1%;
+}
+
+.mailbox__actions .mailbox__state {
+  display: contents;
+}
+
+/* `display: contents` beats the browser's own `hidden` rule, so the state
+   that is not showing has to be told again. Without this a live row offers
+   to un-archive itself. */
+.mailbox__actions .mailbox__state[hidden] {
+  display: none;
+}
+
+/* The grid is a block inside the cell, never the cell itself: a <td> given
+   another display stops being a table cell, no longer stretches to the
+   row's height, and draws its bottom border under its own content rather
+   than along the row - which is how the actions came to sit in a box of
+   their own with a rule under it halfway up the row. */
+.mailbox__action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 2px;
+  justify-content: start;
+}
+
+/* ...and appear when the row is pointed at, so the list reads as a list and
+   not a wall of controls. Only in the table, only where pointing is possible
+   - a touch screen has no hover - and keyboard focus brings them back
+   regardless. On the conversation page they are simply there. */
+@media (hover: hover) {
+  .mailbox-table .mailbox__action,
+  .mailbox-table .mailbox__action-grid > .mailbox__icon-button {
+    opacity: 0;
+  }
+
+  .mailbox-table tr:hover .mailbox__action,
+  .mailbox-table tr:hover .mailbox__action-grid > .mailbox__icon-button,
+  .mailbox-table .mailbox__action:focus-within,
+  .mailbox-table .mailbox__action-grid > .mailbox__icon-button:focus-visible {
+    opacity: 1;
+  }
+}
+
+/* The ticket button is a link rather than a form, so it needs the icon
+   button's look in its own right. */
+.mailbox__action-grid > .mailbox__icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: var(--grey-color);
+  text-decoration: none;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.mailbox__action-grid > .mailbox__icon-button:hover,
+.mailbox__action-grid > .mailbox__icon-button:focus-visible {
+  color: var(--text-color);
+  background: color-mix(in oklch, white 85%, var(--grey-color));
+}
+
+/* On the conversation itself there is room to say what each button does, so
+   they are buttons with words on them rather than icons to decode. */
+.mailbox__conversation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  margin: 1rem 0;
+}
+
+.mailbox__conversation-actions .mailbox__action {
+  display: flex;
+}
+
+.mailbox__full-button {
+  font-size: 100%;
+  white-space: nowrap;
+}
+
+/* An active filter chip: the board is showing only this, and clicking it
+   again clears the filter. A dark ring rather than the yellow outline, which
+   is keyboard focus everywhere else and should mean only that. */
+.tt-filter__label--active {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px var(--text-color);
+}
+
+/* Each sign carries its own print button, tucked into the corner of the
+   preview so the page is a wall of signs rather than a wall of controls. It
+   appears on hover, and on keyboard focus - without that second rule it
+   would be unreachable without a mouse. */
+.sign-block {
+  position: relative;
+  /* Shrink to the sign, so the button anchors to its corner rather than to
+     the width of the page - which is what put it off beside the sign. */
+  width: fit-content;
+  max-width: 100%;
+}
+
+.sign-block__print {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 1;
+  font-size: 0.9rem;
+  opacity: 0;
+  transition: opacity 0.12s ease-in-out;
+}
+
+.sign-block:hover .sign-block__print,
+.sign-block:focus-within .sign-block__print,
+.sign-block__print:focus-visible {
+  opacity: 1;
+}
+
+/* Someone who has asked not to see motion still gets the button, just
+   without the fade. */
+@media (prefers-reduced-motion: reduce) {
+  .sign-block__print {
+    transition: none;
+  }
+}
+
+/* Printing: the paper gets the signs and nothing else. Every other thing on
+   this page - the navigation, the size chooser, the warnings about missing
+   guides, the per-sign print button - exists to get you to the point of
+   printing, and has no business on a poster. */
+@media print {
+  .page-nav,
+  .site-banner,
+  .signs-page__controls,
+  .signs-page__warning,
+  .sign-block__print {
+    display: none !important;
+  }
+
+  body {
+    margin: 0;
+    background: white;
+  }
+
+  .signs-page {
+    display: block;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+  }
+
+  .sign-block {
+    width: auto;
+    max-width: none;
+    margin: 0;
+  }
+
+  .sign {
+    /* The paper's own edge draws the boundary; the screen-only shadow would
+       print as a grey line. */
+    box-shadow: none;
+    margin: 0;
+    /* One sign per sheet, so a run of them comes out as a stack of posters
+       rather than a ribbon. */
+    break-after: page;
+  }
+
+  .sign-block:last-child .sign {
+    break-after: auto;
+  }
+}
+
+/* Printable equipment signs.
+
+   Portrait, with a solid colour band across the top rather than a border
+   around everything: a different silhouette from the signs already in the
+   space, so a new one is recognisably new from across the room.
+
+   Everything is sized in millimetres and scaled from one font size, so the
+   same design holds from A7 to A4 rather than needing a layout each. */
+.signs-page--a7 {
+  --sign-w: 74mm;
+  --sign-h: 105mm;
+  --sign-font: 2.2mm;
+}
+
+.signs-page--a6 {
+  --sign-w: 105mm;
+  --sign-h: 148mm;
+  --sign-font: 3.1mm;
+}
+
+.signs-page--a5 {
+  --sign-w: 148mm;
+  --sign-h: 210mm;
+  --sign-font: 4.4mm;
+}
+
+.signs-page--a4 {
+  --sign-w: 210mm;
+  --sign-h: 297mm;
+  --sign-font: 6.2mm;
+}
+
+.sign {
+  font-family: Inter, Optima, Candara, 'Noto Sans', sans-serif;
+  width: var(--sign-w);
+  height: var(--sign-h);
+  font-size: var(--sign-font);
+  background: white;
+  color: #0b0c0c;
+  margin: 0 0 2rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* The colour is the sign. Without this a browser drops every background
+     when printing unless the person finds "Background graphics" in the
+     dialog, and the sign comes out as black text on white paper. */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  /* Only on screen: the paper's own edge does this job when printed. */
+  box-shadow: 0 0 0 1px var(--border-color);
+}
+
+/* Each colour carries three shades: the band, a tint for the block that
+   speaks for that colour, and a dark version of it for type on the tint. */
+.sign--red {
+  --sign-colour: #e8291c;
+  --sign-tint: #fbeae8;
+  --sign-dark: #9c1109;
+}
+
+.sign--orange {
+  --sign-colour: #e07800;
+  --sign-tint: #fdf0e0;
+  --sign-dark: #8a4700;
+}
+
+.sign--green {
+  --sign-colour: #00703c;
+  --sign-tint: #e4f0e9;
+  --sign-dark: #005a30;
+}
+
+/* The band is the recognisable part: colour, and the rule in plain words. */
+.sign__band {
+  background: var(--sign-colour);
+  color: white;
+  padding: 1.2em 1em;
+  text-align: center;
+}
+
+.sign__band-word {
+  margin: 0;
+  font-size: 2.6em;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.sign__band-rule {
+  margin: 0.35em 0 0;
+  font-size: 1.15em;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.sign__name {
+  margin: 0;
+  /* Between the band and the codes, with about as much air above as below
+     so it sits on neither. */
+  padding: 0.45em 0.5em 0.1em;
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 2.4em;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+/* The sections stack, each running the full width of the sign: what to
+   read, what you must do before using the machine, and where faults go. None
+   carries a code of its own, so each is only as tall as its words. Red
+   equipment has three; orange and green have two or three, depending on
+   whether a guide is recorded. */
+.sign__sections {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+  /* Each sign is an article, whose flow spacing would otherwise add a
+     screen-sized margin here that does not scale with the paper. */
+  margin: 0;
+  padding: 0 0.6em;
+  /* The words are what a member reads, so they get the room the code does
+     not need, with any to spare split evenly around them. */
+  flex: 1 1 auto;
+  min-height: 0;
+  justify-content: center;
+}
+
+.sign__section {
+  padding: 0.8em 1.2em 0.85em;
+  text-align: left;
+  min-width: 0;
+  /* A capsule per section, tinted by what it is about: three things to
+     choose between read faster as three blocks than as three lines. */
+  border-radius: 1em;
+  background: var(--scan-tint);
+}
+
+.sign__section--learn {
+  --scan-colour: #14568a;
+  --scan-tint: #e7f0f8;
+}
+
+.sign__section--train {
+  --scan-colour: #005a30;
+  --scan-tint: #e4f0e9;
+}
+
+.sign__section--fault {
+  --scan-colour: #9c1109;
+  --scan-tint: #fbeae8;
+}
+
+/* The section that speaks for the machine's own colour: it takes the sign's
+   colour rather than one of its own. */
+.sign__section--notice {
+  --scan-colour: var(--sign-dark);
+  --scan-tint: var(--sign-tint);
+}
+
+.sign__section-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0.3em;
+  margin: 0;
+  /* Two or three words, read from across the room, so set as a heading
+     rather than as a label. */
+  font-size: 1.6em;
+  color: var(--scan-colour);
+  font-weight: 800;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+/* A line of explanation under each title. The title carries the capsule's
+   colour; the words under it stay black, so the colour is a signal rather
+   than decoration. */
+.sign__section-note {
+  margin: 0.3em 0 0;
+  font-size: 1.2em;
+  line-height: 1.3;
+  color: #2b2b2b;
+}
+
+/* A machine's own learn points. Qualified by element because the reset's
+   ul[class] would otherwise take the bullets and the indent away. */
+ul.sign__points {
+  list-style: disc;
+  margin: 0;
+  padding-left: 1.1em;
+}
+
+ul.sign__points li + li {
+  margin-top: 0.15em;
+}
+
+.sign__icon {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+  margin-top: 0.1em;
+}
+
+/* The one code on the sign, leading to the machine's page. Sized from the
+   paper rather than the space left over, so a poster prints a bigger code
+   than a postcard and the sections above keep the room for their words. */
+.sign__code {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8em;
+  margin: 0.4em 0.6em 0.6em;
+  padding: 0.4em 0.8em;
+  border-radius: 1em;
+  background: #f1f1f1;
+}
+
+.sign__qr {
+  line-height: 0;
+  /* The code keeps its own white ground, because a scanner reads contrast,
+     not colour. */
+  background: #fff;
+  border-radius: 0.4em;
+  padding: 0.3em;
+  flex: 0 0 auto;
+  /* Square, and a fifth of the sign's height: plenty to scan from arm's
+     length, and no more, so the words above get the rest. */
+  aspect-ratio: 1;
+  height: calc(var(--sign-h) * 0.2);
+  width: auto;
+  max-width: 50%;
+  box-sizing: border-box;
+}
+
+.sign__qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sign__code-text {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.sign__code-title {
+  margin: 0;
+  font-size: 1.3em;
+  font-weight: 800;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.sign__url {
+  margin: 0.3em 0 0;
+  font-size: 0.8em;
+  line-height: 1.25;
+  color: #55504f;
+  /* Shown in full and never truncated: its whole purpose is to be typed by
+     someone whose camera will not scan the code. It wraps mid-address
+     because a URL has no spaces to wrap at. */
+  overflow-wrap: anywhere;
+}
+
+
+/* The two steps to being trained on a machine: numbered, because the order
+   matters - the quiz comes before anyone will book you a practical. */
+/* ol.: the reset's ol[class] would otherwise win and close the gap above. */
+ol.training-steps {
+  list-style: none;
+  margin: 2rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+}
+
+/* No box around a step: its numbered heading says it is one, and a single
+   hairline with room either side is all that is needed to part it from the
+   last. */
+.training-step + .training-step {
+  border-top: 1px solid var(--border-color);
+  padding-top: 2.5rem;
+}
+
+.training-step h2 {
+  margin-top: 0;
+}
+
+/* The reset takes every margin away, so the parts of a step are spaced here:
+   an even beat between them, a wider one before a subheading so it starts a
+   new part, and a short one under it so it stays with what it heads. */
+.training-step > * + * {
+  margin-block-start: 1rem;
+}
+
+.training-step > h3 {
+  margin-block-start: 1.75rem;
+}
+
+.training-step > h3 + * {
+  margin-block-start: 0.5rem;
+}
+
+.training-trainers__note {
+  margin-block-start: 0.75rem;
+  color: var(--grey-color);
+}
+
+/* Where the member stands on this step, said in one sentence. */
+.training-step__state {
+  border-left: 6px solid;
+  border-radius: 4px;
+  padding: 0.75rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.training-step__state p {
+  margin: 0;
+}
+
+.training-step__state--done {
+  border-color: #00703c;
+  background: #e4f0e9;
+}
+
+.training-step__state--todo {
+  border-color: #e07800;
+  background: #fdf0e0;
+}
+
+/* Nobody will book a practical before the quiz is passed, so the step is
+   dimmed until then: still readable, plainly not your turn yet. */
+.training-step--waiting {
+  opacity: 0.55;
+}
+
+.training-summary {
+  margin: 1rem 0 0;
+}
+
+.training-summary dt {
+  font-weight: bold;
+}
+
+.training-summary dd {
+  margin: 0.25rem 0 0.75rem;
+}
+
+.training-trainers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.training-trainers li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* Said above the signs, where somebody about to print them will read it. */
+.signs-page__warning {
+  border-left: 6px solid #e07800;
+  background: #fdf0e0;
+  border-radius: 4px;
+  padding: 0.75rem 1rem;
+  margin: 0 0 1rem;
+  max-width: 40rem;
+}
+
+.signs-page__warning p {
+  margin: 0;
+}
+
+/* A recorded guide address that stopped answering: a mark beside the address,
+   with what happened behind it, rather than a line of red under the page's
+   facts. */
+.guide-link-warning {
+  color: #9c1109;
+}
+
+/* A machine's page: what it is, where it lives, and what it is for, read as
+   one block before any of the doing starts. */
+.eq-breadcrumb {
+  margin: 0 0 1.5rem;
+  font-size: 0.9rem;
+}
+
+.eq-heading {
+  display: flex;
+  flex-wrap: wrap;
+  /* Centred against the name rather than sitting on its baseline: the pill
+     is a label for the whole title, not a word in the sentence. */
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.eq-heading h1 {
+  margin: 0;
+}
+
+/* What the colour means, said once, in the colour: a pill rather than a
+   sentence underneath, so the name and the rule read together. */
+.eq-rule {
+  margin: 0;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  background: color-mix(in oklch, white 88%, var(--eq-rule-colour));
+  color: color-mix(in oklch, black 75%, var(--eq-rule-colour));
+}
+
+.eq-rule--red {
+  --eq-rule-colour: #e8291c;
+}
+
+.eq-rule--orange {
+  --eq-rule-colour: #e07800;
+}
+
+.eq-rule--green {
+  --eq-rule-colour: #00703c;
+}
+
+/* Area, mailing list and guide on one line, wrapping to as many as the width
+   needs rather than one line each. */
+.eq-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  margin: 1rem 0 0;
+}
+
+.eq-facts__fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* The tooltip is a block by default, which would drop its mark onto the next
+   line. Beside the address is the whole point of it. */
+.eq-facts__fact .tooltip {
+  display: inline-flex;
+  align-items: center;
+}
+
+.upcoming-trainings {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+/* On a machine's get-trained page each session is its own card, faintly
+   edged, so a list of several reads as separate choices. */
+.training-step .upcoming-trainings {
+  gap: 0.75rem;
+}
+
+.training-step .upcoming-trainings > li {
+  border: 1px solid color-mix(in oklch, white 45%, var(--border-color));
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+}
+
+.upcoming-trainings__empty {
+  color: var(--grey-color);
+}
+
+.training-description p {
+  margin: 0.25rem 0;
+}
+
+/* Who is waiting for training on a machine (equipment-trainings). */
+.waiting__summary {
+  color: var(--grey-color);
+}
+
+table.waiting-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.waiting-table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--grey-color);
+  font-size: 0.9rem;
+  padding: 0 1rem 0.3rem 0;
+}
+
+.waiting-table td {
+  vertical-align: top;
+  padding: 0.45rem 1rem 0.45rem 0;
+  border-top: 1px solid color-mix(in oklch, white 75%, var(--border-color));
+}
+
+/* Members Recurly calls lapsed, folded away under a waiting list. */
+details.waiting__hidden {
+  margin-top: 1rem;
+}
+
+details.waiting__hidden > summary {
+  cursor: pointer;
+  color: var(--grey-color);
+}
+
+details.waiting__hidden[open] > summary {
+  margin-bottom: 0.5rem;
+}
+
+.waiting__number,
+.waiting__since,
+.waiting__none {
+  color: var(--grey-color);
+}
+
+.waiting__number {
+  margin-left: 0.3rem;
+  font-size: 0.85rem;
+}
+
+.waiting__since {
+  font-size: 0.85rem;
+}
+
+.trainings__subheading {
+  margin-top: 1rem;
+}
+
+ul.trainings__meetup {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+/* On a machine's training page: tell the trainers you would like training. */
+.training-interest {
+  border-left: 3px solid color-mix(in oklch, white 40%, var(--border-color));
+  padding: 0.25rem 0 0.25rem 1rem;
+}
+
+.training-interest__form {
+  margin-top: 0.5rem;
+}
+
+.training-sessions-table td {
+  vertical-align: top;
+}
+
+.training-session__attendees {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.training-session__row-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  align-items: flex-start;
+}
+
+.training-session__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: baseline;
+  margin-top: 0.4rem;
+}
+
+/* The Get trained calendar (queries/upcoming-trainings): one row of the same
+   shape per training, columns aligned without rules, colour only in small
+   spots. --app-spot and --meetup-spot are the two sources. */
+/* Where a training is arranged: the Makespace logo, or Meetup's. */
+img.source-icon {
+  display: inline-block;
+  width: 0.95rem;
+  height: 0.95rem;
+  margin-right: 0.35rem;
+  vertical-align: -0.12rem;
+}
+
+.training-legend {
+  color: var(--grey-color);
+  font-size: 0.95rem;
+}
+
+.training-legend .source-icon:not(:first-child) {
+  margin-left: 1rem;
+}
+
+/* The six weeks ahead, a week to a line. */
+table.training-overview {
+  border-collapse: collapse;
+  width: 100%;
+  max-width: 30rem;
+  table-layout: fixed;
+  font-size: 0.85rem;
+}
+
+.training-overview th {
+  color: var(--grey-color);
+  font-weight: 400;
+  text-align: left;
+  padding: 0 0.3rem 0.2rem;
+}
+
+.training-overview td {
+  vertical-align: top;
+  height: 2.4rem;
+  padding: 0.2rem 0.3rem;
+  border-top: 1px solid color-mix(in oklch, white 70%, var(--border-color));
+}
+
+.training-overview td a {
+  display: block;
+  height: 100%;
+  text-decoration: none;
+  color: inherit;
+}
+
+.training-overview td .source-icon {
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-right: 0.1rem;
+}
+
+.training-overview__date {
+  display: block;
+  color: var(--grey-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.training-overview__past .training-overview__date {
+  color: color-mix(in oklch, white 55%, var(--grey-color));
+}
+
+.training-overview__today .training-overview__date {
+  color: var(--text-color);
+  font-weight: 700;
+}
+
+.training-day__heading {
+  font-size: 1.15rem;
+  margin: 1.75rem 0 0.25rem;
+}
+
+.training-day__when {
+  font-weight: 400;
+  color: var(--grey-color);
+  margin-left: 0.5rem;
+}
+
+ul.training-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Time | what | how full | what you can do. */
+.training-row {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) 7.5rem 8.5rem;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  padding: 0.55rem 0;
+}
+
+.training-row + .training-row {
+  border-top: 1px solid color-mix(in oklch, white 75%, var(--border-color));
+}
+
+.training-row__time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.training-row__area,
+.training-row__detail,
+.training-row__note {
+  color: var(--grey-color);
+}
+
+.training-row__area {
+  margin-left: 0.35rem;
+}
+
+.training-row__detail {
+  font-size: 0.95rem;
+}
+
+.training-row__description {
+  font-size: 0.9rem;
+  color: var(--grey-color);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.training-row__description .training-description p {
+  margin: 0;
+}
+
+.training-row__trained {
+  margin-left: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--green-darkened-color);
+  white-space: nowrap;
+}
+
+.training-row__capacity {
+  font-size: 0.9rem;
+  color: var(--grey-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.capacity__dots {
+  display: block;
+  color: var(--text-color);
+  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.training-row__action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
+  align-items: baseline;
+}
+
+.training-row__action .button {
+  padding: 6px 14px;
+  font-size: 100%;
+}
+
+.training-row__note {
+  font-size: 0.85rem;
+}
+
+a.book-on-meetup {
+  white-space: nowrap;
+}
+
+a.button-outline--small {
+  padding: 4px 10px;
+  font-size: 95%;
+}
+
+.training-other {
+  margin-top: 2.5rem;
+}
+
+.training-other h2 {
+  font-size: 1.15rem;
+}
+
+@media screen and (max-width: 48rem) {
+  .training-row {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+  }
+
+  .training-row__capacity,
+  .training-row__action {
+    grid-column: 2;
+  }
+
+  .capacity__dots {
+    display: inline;
+    margin-right: 0.4rem;
+  }
+}
+
+.training-session__yours {
+  font-weight: 600;
+}
+
+.training-session__closed,
+.training-session__reason {
+  color: var(--grey-color);
+}
+
+.tag--cancelled {
+  background-color: #f6d7d2;
+  color: #942514;
+}
+
+.training-requirement-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.training-requirement-area {
+  font-size: 1rem;
+  margin: 0.75rem 0 0.25rem;
+}
+
+.training-filter {
+  color: var(--grey-color);
+}
+
+.eq-cards__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  /* The numbers above are read, then a button is pressed: they are not the
+     same thought, so they do not sit on top of each other. */
+  margin: 1.25rem 0 0;
+}
+
+/* The heading of a group of actions sits closer to its list than a page
+   heading would. */
+.equipment-actions h2 {
+  margin-bottom: 0.25rem;
+}
+
+/* An action that belongs to a trainer or an owner rather than to whoever is
+   reading: orange, for "yours to do carefully", next to the green one that
+   is anybody's. A darker orange than the equipment sticker so that white
+   text on it clears 4.5:1 - #e07800 with white is 3:1, which is not enough
+   for text this size. */
+.button--admin,
+a.button--admin,
+a.button--admin:visited {
+  background: #b35f00;
+  color: white;
+}
+
+.button--admin:hover {
+  background: #9c5300;
+}
+
+/* The training table on a machine's quiz-results page: who has passed the
+   quiz, who a search found, and the button that marks them trained. */
+.training-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.training-search input[type='search'] {
+  flex: 1 1 16em;
+  max-width: 28em;
+  /* The global input rule leaves 2rem under every input, which centred the
+     box's margin rather than the box and put the label and button low. */
+  margin: 0;
+  padding: 8px;
+  border: 2px solid var(--grey-color);
+}
+
+.training-mark {
+  margin: 0;
+}
+
+/* Greyed out, not gone: the row says the person was found, the button says
+   what is missing before it can be pressed. */
+.training-mark__disabled,
+.training-mark button:disabled {
+  background: color-mix(in oklch, white 70%, var(--grey-color));
+  border-bottom-color: var(--grey-color);
+  color: white;
+  cursor: not-allowed;
+}
+
+.training-mark__disabled:hover,
+.training-mark button:disabled:hover {
+  background: color-mix(in oklch, white 70%, var(--grey-color));
+}
+
+.training-mark__disabled:active,
+.training-mark button:disabled:active {
+  transform: none;
+}
+
+/* A row marked trained from the page goes faint green where it is, so a
+   trainer working down the list can see what they have done. */
+.training-row--trained {
+  background: #e9f5ea;
+}
+
+/* A pass nobody matches sits with the rest, faintly yellow, its member
+   number followed by a ? so the eye can tell it apart. */
+.training-row--unknown {
+  background: #fdf6dc;
+}
+
+.training-unknown small,
+.training-unknown__match {
+  color: var(--grey-color);
+}
+
+.training-not-passed {
+  color: var(--grey-color);
+}
+
+/* Billing cards on a member's page. Same shape as the trouble-ticket cards:
+   a coloured left edge for the state, so a run of them can be read down the
+   page without reading any of the words. */
+.billing-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 1rem;
+}
+
+.billing-card {
+  border: 1px solid var(--border-color);
+  border-left: 5px solid var(--grey-color);
+  border-radius: 6px;
+  padding: 12px 16px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(11 12 12 / 12%);
+}
+
+.billing-card > :first-child {
+  margin-top: 0;
+}
+
+.billing-card > :last-child {
+  margin-bottom: 0;
+}
+
+.billing-card__header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.billing-card__header h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.billing-card__facts {
+  margin: 6px 0 0;
+}
+
+.billing-card__attempt {
+  margin: 6px 0 0;
+  color: color-mix(in oklch, black 70%, var(--grey-color));
+}
+
+/* A settled invoice is context rather than a job, so it recedes. */
+.billing-card--paid {
+  border-left-color: var(--green-color);
+  background: color-mix(in oklch, white 97%, var(--grey-color));
+  box-shadow: none;
+}
+
+.billing-card--overdue {
+  border-left-color: var(--red-color);
+}
+
+.billing-card--open {
+  border-left-color: var(--yellow-color);
+}
+
+/* A link as a capsule: what it is, then where it goes, and nothing else. A
+   risk assessment address can be a hundred characters of Drive identifier,
+   which says nothing to a reader and pushes everything beside it off the
+   line. The whole address stays available on hover. */
+.eq-capsule,
+a.eq-capsule,
+a.eq-capsule:visited {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  max-width: 100%;
+  padding: 3px 10px 4px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: #fff;
+  color: inherit;
+  text-decoration: none;
+  line-height: 1.3;
+}
+
+.eq-capsule:hover,
+.eq-capsule:focus-visible {
+  border-color: var(--link-color);
+  background: color-mix(in oklch, white 94%, var(--link-color));
+}
+
+.eq-capsule > i {
+  color: var(--link-color);
+  align-self: center;
+}
+
+.eq-capsule__label {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The destination is a hint, not the point: it recedes, and gives way first
+   when the row runs out of room. */
+.eq-capsule__where {
+  color: color-mix(in oklch, black 55%, var(--grey-color));
+  font-size: 0.85em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* An address that did not answer when it was last checked. */
+.eq-capsule--dead,
+a.eq-capsule--dead,
+a.eq-capsule--dead:visited {
+  border-color: #9c1109;
+}
+
+.eq-capsule--dead .eq-capsule__label,
+.eq-capsule--dead > i {
+  color: #9c1109;
+}
+
+/* Available to a screen reader, absent from the page. Each input on the
+   equipment-links table needs a label saying which machine it belongs to;
+   showing all of them would bury the table it is meant to serve. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Filling a gap in place, rather than opening the machine's page to do it. */
+.eq-links__set {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.eq-links__set input[type='url'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.9rem;
+  padding: 3px 8px;
+}
+
+.eq-links__set button {
+  flex: 0 0 auto;
+  padding: 3px 12px;
+  font-size: 0.9rem;
+}
+
+.eq-links td {
+  vertical-align: middle;
+}
+
+/* Trouble ticket notification settings. Each of the three things somebody can
+   be told about is a card with a title; the areas and machines under it are
+   subtitles inside that card rather than boxes within boxes. Nesting by type
+   size and a light rule leaves the width for the four options to sit on one
+   line, which boxes inside boxes did not. */
+.ns-tree,
+.ns-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ns-row--depth-0 {
+  border: 1px solid color-mix(in oklch, white 55%, var(--border-color));
+  border-radius: 8px;
+  background: #fff;
+  padding: 14px 16px;
+  margin-top: 12px;
+}
+
+.ns-tree > .ns-row:first-child {
+  margin-top: 0;
+}
+
+/* Inside a card, a rule is told apart by its heading and a hairline, not by a
+   box of its own. */
+.ns-row--depth-1,
+.ns-row--depth-2 {
+  border-top: 1px solid color-mix(in oklch, white 70%, var(--border-color));
+  padding-top: 10px;
+  margin-top: 10px;
+}
+
+.ns-row--depth-1 {
+  padding-left: 0.9rem;
+}
+
+.ns-row--depth-2 {
+  padding-left: 1.8rem;
+}
+
+.ns-children {
+  margin-top: 10px;
+}
+
+.ns-row__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.7rem;
+}
+
+.ns-row__label {
+  margin: 0;
+}
+
+.ns-row--depth-0 > .ns-row__head > .ns-row__label {
+  font-size: 1.15rem;
+}
+
+.ns-row--depth-1 > .ns-row__head > .ns-row__label {
+  font-size: 1rem;
+}
+
+.ns-row--depth-2 > .ns-row__head > .ns-row__label {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+/* What a rule following another one comes to. */
+.ns-row__effect {
+  color: color-mix(in oklch, black 55%, var(--grey-color));
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.ns-row__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.5rem;
+  margin-top: 8px;
+}
+
+/* The four answers, on one line wherever there is room for them. */
+.ns-row__subscription {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.4rem;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.ns-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.ns-option__label {
+  font-size: 0.92rem;
+}
+
+/* "Set differently from Areas I'm an owner or trainer in" is longer than a
+   phone is wide, so it wraps rather than pushing the whole page sideways. */
+.ns-row__differ {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: color-mix(in oklch, black 60%, var(--grey-color));
+  max-width: 100%;
+}
+
+/* A row that follows the one above it shows what it is following, greyed and
+   turned off. Hiding it was right when a row carried five boxes and a
+   dropdown; now that a rule is four words on one line, showing it costs a line
+   and saves somebody working out what they would be changing. */
+.ns-row__controls--following .ns-row__subscription {
+  opacity: 0.45;
+}
+
+/* The switch itself never greys - it is the way back out. */
+.ns-row__controls--following .ns-row__differ {
+  opacity: 1;
+}
+
+@media (max-width: 40rem) {
+  .ns-row--depth-0 {
+    padding: 12px 11px;
+  }
+
+  .ns-row--depth-1 {
+    padding-left: 0.5rem;
+  }
+
+  .ns-row--depth-2 {
+    padding-left: 1rem;
+  }
+}
+
+.ns-preview {
+  border-left: 5px solid var(--yellow-color);
+  background: color-mix(in oklch, white 85%, var(--yellow-color));
+  padding: 10px 14px;
+  border-radius: 4px;
+  margin: 0;
+}
+
+/* A row that follows the one above it puts its controls away. Greying them
+   kept five rows of boxes on screen that only repeated the row above, which
+   buried the handful of rules somebody had actually set. What the row comes to
+   is still said beside its name, so nothing is lost by folding the rest. */
+.ns-row__controls--following .ns-row__subscription {
+  display: none;
+}
+
+/* A rule asks one question, so its answers sit in one block. Each answer
+   says what it means underneath its name - "Daily summary" alone does not
+   say whether it covers everything or only some of it. */
+.ns-row__controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 8px;
+}
+
+.ns-row__subscription {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.ns-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.ns-option__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ns-option__label {
+  font-size: 0.95rem;
+}
+
+.ns-option__note {
+  font-size: 0.78rem;
+  color: color-mix(in oklch, black 50%, var(--grey-color));
+}
+
+/* "Set differently from Areas I'm an owner or trainer in" is longer than a
+   phone is wide, so it wraps rather than pushing the whole page sideways. */
+.ns-row__differ {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: color-mix(in oklch, black 60%, var(--grey-color));
+  max-width: 100%;
+}
+
+/* The switch itself never greys - it is the way back out. */
+.ns-row__controls--following .ns-row__differ {
+  opacity: 1;
+}
+
+/* Some areas hold a dozen machines, so a machine that simply follows its area
+   is folded away. One that has been set differently never is, however its
+   area is set - being made a trainer on a machine sets it, and that would
+   otherwise be the one setting nobody could see. */
+.ns-row--folded {
+  display: none;
+}
+
+.ns-row__folded {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: color-mix(in oklch, black 50%, var(--grey-color));
+}
+
+/* The list of areas under each of the three headings. Open for the areas
+   somebody is responsible for - it doubles as a way round their own patch -
+   and shut for everything else, which is every other area in the building. */
+.ns-areas {
+  margin-top: 10px;
+}
+
+.ns-areas > summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--link-color);
+}
+
+.ns-areas[open] > summary {
+  margin-bottom: 4px;
+}
+
+/* A one-line form inside a table cell (e.g. a member-number box and a button
+   per row on /unlinked-recurly): the text-input reset above makes inputs
+   full-width block elements with a wide margin, which a row cannot afford. */
+.row-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.row-form input[type='text'] {
+  display: inline-block;
+  width: 6em;
+  margin: 0;
+  padding: 0.3rem 0.5rem;
+}
+
+.row-form button {
+  font-size: 100%;
+  padding: 0.3rem 0.8rem;
+}
+
+/* The change log on /about: under each subject, a date column and the text
+   column aligned at one left edge, the whole list indented a little under
+   its heading. The base dl rule above splits 3:7, which leaves the date
+   column mostly empty; here it is a fixed width that fits "30 Sep", the
+   same under every subject so the text lines up across the page. On a
+   narrow screen the date sits above its line instead. */
+dl.change-log {
+  padding: 0 0 0 1rem;
+  margin-bottom: 1rem;
+
+  @media screen and (min-width: 60ch) {
+    grid-template-columns: 4.5em 1fr;
+    column-gap: 1.25rem;
+    row-gap: 0.4rem;
+  }
+
+  dt {
+    font-weight: bold;
+    white-space: nowrap;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  @media screen and (max-width: 60ch) {
+    dt {
+      margin-top: 0.6rem;
+    }
+    dd {
+      margin-bottom: 0;
+    }
+  }
+}
+
+/* Callout box for asides and highlights in long-form pages
+   (e.g. the owner agreement) */
+.callout {
+  background-color: var(--tooltip-color);
+  border-left: 5px solid var(--border-color);
+  padding: 0.75rem 1rem;
+}
+
+.callout > * + * {
+  margin-block-start: 0.75rem;
+}
+
+.callout--green {
+  background-color: color-mix(in oklch, white 92%, var(--green-color));
+  border-left-color: var(--green-color);
+}
+
+/* Long-form prose pages (e.g. the owner agreement): give sections room to
+   breathe beyond the default .stack rhythm */
+.prose h2 {
+  margin-block-start: 1.5rem;
+}
+
+.prose h3 {
+  margin-block-start: 1.25rem;
+}
+
+/* Card grid for at-a-glance lists (e.g. owner responsibilities) */
+.card-grid {
+  display: grid;
+  /* At most two columns: each track is at least half the row */
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(max(16rem, calc(50% - 0.375rem)), 1fr)
+  );
+  gap: 0.75rem;
+}
+
+/* The reset's `ul[class] { margin: 0 }` outranks a lone class selector
+   (0-1-1 vs 0-1-0), so the margin needs the element in the selector */
+ul.card-grid {
+  margin-block-start: 1rem;
+}
+
+.card-grid > li {
+  margin: 0;
+  background-color: color-mix(in oklch, white 94%, var(--green-color));
+  border: 1px solid color-mix(in oklch, white 55%, var(--green-color));
+  padding: 0.75rem 1rem;
+}
+
+/* With an odd number of cards, center the lone card on the last row.
+   Only applies when the grid is two columns wide (its max); below that it's
+   a single column and needs no special case. */
+@media (min-width: 35rem) {
+  .card-grid > li:nth-child(odd):last-child {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: calc(50% - 0.375rem);
+  }
+}
+
+.card-grid .card-title {
+  display: block;
+  font-weight: bold;
+  margin-bottom: 0.25rem;
+}
+
+.card-grid .card-title i {
+  color: var(--green-color);
+  margin-right: 0.35rem;
+}
+
+/* Checklist-style list with empty tickboxes (e.g. active-owner
+   contributions). Element in the selector to outrank the ul[class] reset. */
+ul.checklist {
+  margin-block-start: 1rem;
+}
+
+.checklist > li {
+  display: flex;
+  gap: 0.65em;
+  align-items: baseline;
+  margin-bottom: 0.5em;
+}
+
+/* Longer checklists can split into two columns on wider screens */
+@media (min-width: 35rem) {
+  ul.checklist--columns {
+    columns: 2;
+    column-gap: 2rem;
+  }
+
+  .checklist--columns > li {
+    break-inside: avoid;
+  }
+}
+
+.checklist .checkbox {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  border: 2px solid var(--green-color);
+  transform: translateY(0.15em);
+  background: white;
+}
+
+.checklist .checkbox--checked::after {
+  content: '✓';
+  font-size: 1.3em;
+  font-weight: bold;
+  line-height: 1;
+  color: color-mix(in oklch, white 45%, var(--green-color));
+  transform: translate(0.12em, -0.12em) rotate(-6deg);
+}
+
+/* Progress through a form filled in a page at a time (the owner agreement,
+   purchase requests - see src/templates/multi-page-form.ts): numbered
+   markers, ticked once done, with the current page in green. */
+.step-progress__count {
+  color: var(--grey-color);
+  margin: 0;
+}
+
+ol.step-progress__steps {
+  display: flex;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.step-progress__step {
+  flex: 1;
+  margin: 0;
+  padding-top: 0.5rem;
+  border-top: 4px solid var(--border-color);
+  color: var(--grey-color);
+}
+
+.step-progress__step--done,
+.step-progress__step--current {
+  border-top-color: var(--green-color);
+}
+
+.step-progress__step--current {
+  color: var(--text-color);
+  font-weight: bold;
+}
+
+.step-progress__step a {
+  color: inherit;
+}
+
+.step-progress__step--done a:hover .step-progress__label {
+  text-decoration: underline;
+}
+
+.step-progress__step a,
+.step-progress__step--current,
+.step-progress__step--todo {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  text-decoration: none;
+}
+
+.step-progress__marker {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  font-size: 0.85em;
+  font-weight: bold;
+}
+
+.step-progress__step--done .step-progress__marker {
+  background: var(--green-color);
+  border-color: var(--green-color);
+  color: white;
+}
+
+.step-progress__step--current .step-progress__marker {
+  border-color: var(--green-color);
+  color: var(--green-color);
+}
+
+/* On narrow screens there's only room for the current page's name */
+@media (max-width: 40rem) {
+  .step-progress__step:not(.step-progress__step--current)
+    .step-progress__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.step-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-block-start: 1.5rem;
+}
+
+/* With no Back link on the first page, keep Next on the right */
+.step-nav > button:only-child {
+  margin-left: auto;
+}
+
+.callout--red {
+  background-color: color-mix(in oklch, white 92%, var(--red-color));
+  border-left-color: var(--red-color);
+}
+
+/* Responsibilities picked like checkboxes: the whole card is the label, with
+   a tickbox in its corner, and a picked card is drawn more strongly. */
+fieldset.agreement-choices__set {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.agreement-choices__prompt {
+  padding: 0;
+  font-weight: bold;
+}
+
+.agreement-choices__set > * + * {
+  margin-block-start: 0.75rem;
+}
+
+.card-grid > li:has(> .card-choice) {
+  padding: 0;
+}
+
+.card-choice {
+  position: relative;
+  display: block;
+  height: 100%;
+  padding: 0.75rem 3rem 0.75rem 1rem;
+  cursor: pointer;
+}
+
+.card-choice__check {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 2px solid var(--green-color);
+  background: white;
+}
+
+.card-choice input:checked ~ .card-choice__check {
+  background: var(--green-color);
+}
+
+.card-choice input:checked ~ .card-choice__check::after {
+  content: '✓';
+  color: white;
+  font-weight: bold;
+  line-height: 1;
+}
+
+.card-grid > li:has(input:checked) {
+  background-color: color-mix(in oklch, white 80%, var(--green-color));
+  border-color: var(--green-color);
+  box-shadow: inset 0 0 0 1px var(--green-color);
+}
+
+.card-grid > li:hover:has(> .card-choice) {
+  border-color: var(--green-color);
+}
+
+.card-grid > li:has(input:focus-visible) {
+  outline: 3px solid var(--link-color);
+  outline-offset: 2px;
+}
+
+/* Until something is picked, Next looks unavailable. It still submits, and
+   the server sends them back with a message, so nobody is left wondering
+   why nothing happened. */
+.agreement-choices:has(.agreement-choices__set):not(:has(input:checked))
+  .step-nav
+  button {
+  opacity: 0.5;
+}
+
+/* A responsibility the owner said they're interested in, when reading back
+   the agreement they signed. */
+.card-grid > li.card-grid__picked {
+  background-color: color-mix(in oklch, white 80%, var(--green-color));
+  border-color: var(--green-color);
+  box-shadow: inset 0 0 0 1px var(--green-color);
+}
+
+.card-grid__picked-note {
+  margin: 0.5rem 0 0;
+  font-weight: bold;
+  color: var(--green-color);
+}
+
+/* A purchase request's proposal: filled in on the form's last page and
+   shown on the request's page (src/templates/proposal.ts). */
+.proposal-form h3,
+.proposal h3 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+
+.proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.proposal > * + * {
+  margin-block-start: 0;
+}
+
+.proposal__section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.proposal__text {
+  margin: 0;
+  white-space: pre-line;
+}
+
+ol.proposal__options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proposal__option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--border-color);
+  background: var(--purchase-panel, #f3f2f1);
+}
+
+.proposal__option-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.proposal__cost {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.proposal__risks {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.proposal__risks th,
+.proposal__risks td {
+  padding: 0.4rem 1rem 0.4rem 0;
+  border-bottom: 1px solid var(--border-color);
+  text-align: left;
+  vertical-align: top;
+}
+
+/* A risk's severity and probability, 1 to 5 each, side by side. */
+.proposal-ratings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 480px) {
+  .proposal-ratings {
+    grid-template-columns: 1fr;
+  }
+}
+
+select.proposal-rating {
+  display: block;
+  width: 100%;
+  padding: 0.6rem;
+  border: 2px solid var(--text-color);
+  background: white;
+  font: inherit;
+}
+
+.proposal__rating {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.proposal-entry__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.proposal-entry--collapsed {
+  gap: 0.5rem;
+  padding-block: 0.6rem;
+}
+
+/* An open item's Add item / Done button, with what it still needs. */
+.purchase-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+/* The proposal's parts, each set apart with a rule and a heading-sized
+   title, so it's clear where one ends and the next begins. */
+.proposal-form {
+  gap: 0;
+}
+
+.proposal-form > * + * {
+  margin-block-start: 1rem;
+}
+
+.proposal-form__section {
+  padding-top: 1.5rem;
+  margin-top: 0.5rem;
+  border-top: 2px solid var(--border-color);
+}
+
+.proposal-form__section > .purchase-field > .purchase-field__label,
+.proposal-form__section h3 {
+  font-size: 1.25rem;
+}
+
+/* A proposal section that opens and closes, e.g. Options: the closed
+   summary is a box that reads as clickable, says why it's worth opening,
+   and shows "Add options" with an arrow that turns when it opens.
+   Overrides the app-wide details styling. */
+details.proposal-section > summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 2px solid var(--border-color);
+  background: var(--purchase-panel, #f3f2f1);
+  color: var(--text-color);
+  text-decoration: none;
+  cursor: pointer;
+  list-style: none;
+}
+
+details.proposal-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.proposal-section > summary:hover {
+  border-color: var(--link-color);
+}
+
+details.proposal-section[open] > summary {
+  border-bottom-width: 0;
+}
+
+.proposal-section__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.proposal-section__title h3 {
+  display: inline;
+  margin: 0;
+}
+
+.proposal-section__count {
+  color: var(--grey-color);
+}
+
+.proposal-section__why {
+  max-width: 60ch;
+}
+
+.proposal-section__toggle {
+  align-self: flex-start;
+  color: var(--link-color);
+  font-weight: bold;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+details.proposal-section > summary:hover .proposal-section__toggle {
+  text-decoration-thickness: 3px;
+}
+
+.proposal-section__toggle::after {
+  content: ' ▸';
+  display: inline-block;
+  margin-left: 0.25rem;
+  text-decoration: none;
+}
+
+details.proposal-section[open] .proposal-section__toggle::after {
+  content: ' ▾';
+}
+
+.proposal-section__when-open,
+details.proposal-section[open] .proposal-section__when-closed {
+  display: none;
+}
+
+details.proposal-section[open] .proposal-section__when-open {
+  display: inline;
+}
+
+details.proposal-section > *:not(summary) {
+  padding: 1rem;
+  border: 2px solid var(--border-color);
+  border-top: 0;
+}
+
+/* The purchase request form's "making this purchase yourself" option, for
+   super users and the area's purchasers: in the super-user style, and
+   greyed out for everyone else. */
+.buy-directly {
+  --super-user-color: #5b2a86;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem 1rem;
+  border: 2px dashed var(--super-user-color);
+  background: color-mix(in oklch, white 94%, var(--super-user-color));
+}
+
+.buy-directly__label {
+  color: var(--super-user-color);
+  font-size: 0.8rem;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.buy-directly--unavailable {
+  --super-user-color: var(--grey-color);
+  opacity: 0.7;
+}
+
+.buy-directly__message:empty {
+  display: none;
+}
+
+.buy-directly__message {
+  font-weight: bold;
+}
+
+/* Controls only super users can see (src/templates/super-user.ts): purple
+   rather than the usual green, and grouped in a dashed box labelled "Super
+   users only", so nobody mistakes them for something every member has. */
+:root {
+  --super-user-color: #5b2a86;
+}
+
+.super-user-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem 1rem;
+  border: 2px dashed var(--super-user-color);
+  background: color-mix(in oklch, white 94%, var(--super-user-color));
+}
+
+.super-user-actions__label {
+  color: var(--super-user-color);
+  font-size: 0.8rem;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.super-user-actions--section {
+  gap: 1.5rem;
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.super-user-actions--section > * + * {
+  margin-block-start: 0;
+}
+
+/* A super-user-only form button, e.g. Ask to sign. */
+button.button--super-user {
+  font-size: 1rem;
+  padding: 6px 14px;
+}
+
+/* Full size where it stands beside a main button, e.g. at the end of a form. */
+.step-nav button.button--super-user {
+  font-size: 120%;
+  padding: 10px 20px;
+}
+
+.super-user-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.button--super-user,
+a.button--super-user,
+a.button--super-user:visited {
+  background: white;
+  color: var(--super-user-color);
+  border: 2px solid var(--super-user-color);
+  border-bottom-width: 3px;
+}
+
+.button--super-user:hover,
+a.button--super-user:hover {
+  background: color-mix(in oklch, white 85%, var(--super-user-color));
+  color: var(--super-user-color);
+}
+
+a.super-user-link,
+a.super-user-link:visited {
+  color: var(--super-user-color);
+}
+
+a.super-user-link:hover {
+  color: color-mix(in oklch, black 25%, var(--super-user-color));
+}
+
+/* What changed between versions of the Owners' Agreement: a bullet per
+   change, with a small toggle at the end of its line for the wording before
+   and after, which opens beneath it. Kept tight so the list stays short. */
+/* The reset's ul[class] would otherwise take the bullets away. */
+ul.agreement-changes {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+
+.agreement-changes > li {
+  margin-bottom: 0.2rem;
+}
+
+#changes h3 {
+  margin-block-start: 0.75rem;
+}
+
+#changes h3 + ul {
+  margin-block-start: 0.25rem;
+}
+
+/* Additions get a green +, removals a red minus, in place of the bullet. */
+.agreement-changes > li.agreement-change--added {
+  list-style-type: '+  ';
+}
+
+.agreement-changes > li.agreement-change--removed {
+  list-style-type: '−  ';
+}
+
+.agreement-change--added::marker {
+  color: var(--green-color);
+  font-weight: bold;
+}
+
+.agreement-change--removed::marker {
+  color: var(--red-color);
+  font-weight: bold;
+}
+
+/* What a change is about, e.g. "Training", ahead of the sentence. */
+.agreement-change__tag {
+  display: inline-block;
+  margin-right: 0.35rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  font-size: 0.8em;
+  color: var(--grey-color);
+}
+
+.agreement-change__wording {
+  display: inline;
+}
+
+.agreement-change__wording > summary {
+  display: inline;
+  list-style: none;
+  cursor: pointer;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.agreement-change__wording > summary::-webkit-details-marker {
+  display: none;
+}
+
+.agreement-change__wording[open] > div {
+  margin: 0.4rem 0 0.6rem;
+}
+
+.agreement-change__snippet {
+  display: grid;
+  grid-template-columns: 3.5rem 1fr;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.agreement-change__label {
+  color: var(--grey-color);
+  font-size: 0.9em;
+}
+
+.agreement-change__snippet blockquote {
+  margin: 0;
+  font-style: italic;
+}
+
+#changes mark {
+  background-color: color-mix(in oklch, white 75%, var(--green-color));
+  color: inherit;
+  padding: 0 0.1em;
+}
+
+#changes del {
+  background-color: color-mix(in oklch, white 88%, var(--red-color));
+  text-decoration-color: var(--red-color);
 }

@@ -8,7 +8,7 @@ import {render} from './render';
 import * as E from 'fp-ts/Either';
 import {formatValidationErrors} from 'io-ts-reporters';
 import {Query} from '../query';
-import {UUID} from 'io-ts-types';
+import {resolveEquipmentReference} from './resolve-reference';
 
 const invalidParams = flow(
   formatValidationErrors,
@@ -18,9 +18,16 @@ const invalidParams = flow(
 export const equipment: Query = deps => (user, params) =>
   pipe(
     params,
-    t.strict({equipment: UUID}).decode,
+    t.strict({equipment: t.string}).decode,
     E.mapLeft(invalidParams),
-    E.map(params => params.equipment),
+    E.chain(params =>
+      pipe(
+        resolveEquipmentReference(deps)(params.equipment),
+        E.fromOption(
+          failureWithStatus('Unknown equipment', StatusCodes.NOT_FOUND)
+        )
+      )
+    ),
     TE.fromEither,
     TE.chain(constructViewModel(deps, user)),
     TE.map(render)

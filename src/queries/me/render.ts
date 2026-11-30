@@ -1,3 +1,4 @@
+import {ownerAgreementStatus} from '../../owner-agreement/agreement';
 import {getGravatarThumbnail} from '../../templates/avatar';
 import {html, sanitizeOption} from '../../types/html';
 import {ViewModel} from './view-model';
@@ -78,9 +79,21 @@ export const render = (viewModel: ViewModel) => html`
       <a class="button" href="/log-out">Log out</a>
     </div>
     <section>
+      <h2>Notifications</h2>
+      <p>
+        <a href="/notification-settings"
+          >Choose what you hear about trouble tickets</a
+        >
+        - which areas and machines, what happens to them, and how often.
+      </p>
+    </section>
+    <section>
       <h2>Your details</h2>
       ${renderMemberDetails(viewModel)}
-      ${renderOwnerAgreementStatus(viewModel.member.agreementSigned, false)}
+      ${renderOwnerAgreementStatus(
+        ownerAgreementStatus(viewModel.member.ownerAgreement, new Date()),
+        false
+      )}
     </section>
     <section>
       ${renderTrainingMatrix(viewModel.trainingMatrix)}

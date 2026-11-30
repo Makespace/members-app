@@ -4,12 +4,14 @@ import {
   Html,
   joinHtml,
   safe,
+  SanitizedString,
   sanitizeString,
 } from '../../types/html';
 import * as RA from 'fp-ts/ReadonlyArray';
 import {
   AreaViewModel,
   EquipmentViewModel,
+  OwnerVerdict,
   OwnerViewModel,
   ViewModel,
 } from './view-model';
@@ -17,35 +19,44 @@ import {renderReasonChips} from '../../templates/recurly-reasons';
 import {renderMember} from '../../templates/member';
 import {renderTrainingSparkline} from '../../templates/training-sparkline';
 import {tooltip} from '../shared-render/tool-tip';
+import {renderOwnerAgreementCell} from '../shared-render/owner-agreement';
 import * as O from 'fp-ts/Option';
-import {displayDate, displayDateShort} from '../../templates/display-date';
-import {DateTime} from 'luxon';
-import {
-  Area,
-  Owner,
-} from '../../read-models/shared-state/return-types';
+import {UUID} from 'io-ts-types';
 import { mailTo } from '../../templates/mailto';
+import {
+  categoryDot,
+  categoryLabel,
+} from '../../templates/equipment-category';
+import {EquipmentCategory} from '../../types/equipment-category';
+import {
+  superUserActions,
+  superUserButton,
+  superUserLink,
+} from '../../templates/super-user';
 
 
-const renderSignedAt = (owner: Owner) => {
-  if (O.isSome(owner.agreementSigned)) {
-    const signedAt = DateTime.fromJSDate(owner.agreementSigned.value);
-    // Compact date in the cell; full timestamp on hover.
-    return html`<span title="${displayDate(signedAt)}"
-      >${displayDateShort(signedAt)}</span
-    >`;
-  }
-  return html`Not signed`;
-};
+const renderSignedAt = (owner: OwnerViewModel) =>
+  renderOwnerAgreementCell(owner.agreement);
 
-const renderSignedAtForManager = (owner: Owner) => {
-  if (O.isSome(owner.agreementSigned)) {
+// Anyone who needs to sign, or sign again, can be sent the invite.
+const renderSignedAtForManager = (owner: OwnerViewModel) => {
+  if (
+    owner.agreement.state === 'signed' ||
+    owner.agreement.state === 'renewal-due'
+  ) {
     return renderSignedAt(owner);
   }
   return html`
+    ${owner.agreement.state === 'unsigned' ? html`` : renderSignedAt(owner)}
     <form action="/send-email/owner-agreement-invite" method="post">
       <input type="hidden" name="recipient" value="${owner.memberNumber}" />
-      <button type="submit">Ask to sign</button>
+      <button
+        type="submit"
+        class="button--super-user"
+        title="Only super users can do this"
+      >
+        Ask to sign
+      </button>
     </form>
   `;
 };
@@ -53,18 +64,25 @@ const renderSignedAtForManager = (owner: Owner) => {
 const renderRemoveOwner = (
   areaId: ViewModel['areas'][number]['id'],
   owner: ViewModel['areas'][number]['owners'][number]
-) => html`
-  <a
-    href="/areas/remove-owner?memberNumber=${owner.memberNumber}&areaId=${safe(
-      areaId
-    )}"
-    >Remove</a
-  >
-`;
+) =>
+  superUserLink(
+    `/areas/remove-owner?memberNumber=${owner.memberNumber}&areaId=${areaId}`,
+    html`Remove`
+  );
 
 // Sum of trainings delivered across the shown quarters - used to sort owners.
 const trainingsTotal = (owner: OwnerViewModel): number =>
   owner.trainingsByQuarter.reduce((sum, quarter) => sum + quarter.count, 0);
+
+// The verdict is only evaluated for super-users, the only viewers who see the
+// inactive-owners section where it is rendered.
+const getVerdict = (owner: OwnerViewModel): OwnerVerdict =>
+  pipe(
+    owner.verdict,
+    O.getOrElseW(() => {
+      throw new Error('Owner verdict was never evaluated for this viewer');
+    })
+  );
 
 const trainingsHeader = html`<th>
   Trainings
@@ -76,7 +94,7 @@ const trainingsHeader = html`<th>
 </th>`;
 
 const ownerRow = (
-  areaId: Area['id'],
+  areaId: AreaViewModel['id'],
   owner: OwnerViewModel,
   canManageAreas: boolean,
   canSeeOwnerPrivateDetails: boolean,
@@ -99,7 +117,7 @@ const ownerRow = (
 `;
 
 const renderActiveOwners = (
-  areaId: Area['id'],
+  areaId: AreaViewModel['id'],
   owners: ReadonlyArray<OwnerViewModel>,
   hasInactiveOwners: boolean,
   canManageAreas: boolean,
@@ -143,7 +161,7 @@ const renderActiveOwners = (
 };
 
 const renderInactiveOwners = (
-  areaId: Area['id'],
+  areaId: AreaViewModel['id'],
   owners: ReadonlyArray<OwnerViewModel>,
   canManageAreas: boolean,
   canSeeOwnerPrivateDetails: boolean,
@@ -177,7 +195,7 @@ const renderInactiveOwners = (
                 canManageAreas,
                 canSeeOwnerPrivateDetails,
                 showTrainings,
-                html`<td>${renderReasonChips(owner.reasons)}</td>`
+                html`<td>${renderReasonChips(getVerdict(owner).reasons)}</td>`
               )
             )
           )}
@@ -187,50 +205,137 @@ const renderInactiveOwners = (
   `;
 };
 
-const renderEquipment = (equipment: ReadonlyArray<EquipmentViewModel>) => {
-  if (equipment.length === 0) {
+const renderEquipmentItem = (item: EquipmentViewModel) => html`
+  <div class="equipment-with-sparkline"
+    >${categoryDot(item.category)}<a href="/equipment/${safe(item.id)}"
+      >${sanitizeString(item.name)}</a
+    >
+    ${item.category === 'red'
+      ? renderTrainingSparkline(item.trainingsByQuarter)
+      : html``}</div
+  >
+`;
+
+const STICKER_ORDER: ReadonlyArray<EquipmentCategory> = [
+  'red',
+  'orange',
+  'green',
+];
+
+// How many red, orange and green items a category holds; colours it has none
+// of are left out.
+const renderStickerCounts = (items: ReadonlyArray<EquipmentViewModel>) =>
+  joinHtml(
+    STICKER_ORDER.flatMap(sticker => {
+      const count = items.filter(item => item.category === sticker).length;
+      return count === 0
+        ? []
+        : [
+            html`<span
+              class="eq-cat eq-cat--${safe(sticker)}"
+              title="${safe(count.toString())} ${categoryLabel(
+                sticker
+              )}"
+              ><span class="eq-cat__dot" aria-hidden="true"></span
+              ><span class="visually-hidden"
+                >${categoryLabel(sticker)}:</span
+              >${safe(count.toString())}</span
+            >`,
+          ];
+    })
+  );
+
+const renderEquipmentGroup = (
+  name: Html | SanitizedString,
+  items: ReadonlyArray<EquipmentViewModel>
+) => html`
+  <details class="area-eq-group">
+    <summary>
+      <span class="area-eq-group__name">${name}</span>
+      <span class="area-eq-group__counts">${renderStickerCounts(items)}</span>
+    </summary>
+    <div>${joinHtml(items.map(renderEquipmentItem))}</div>
+  </details>
+`;
+
+// Areas that use categories show one collapsed section per category (empty
+// ones are skipped), then whatever is not in a category yet under "Other".
+// Areas without categories list everything at once.
+const renderEquipment = (area: AreaViewModel) => {
+  if (area.equipment.length === 0) {
     return html`<p>No equipment currently assigned to this area.</p>`;
   }
-
-  return pipe(
-    equipment,
-    RA.map(
-      item => html`
-        <div class="equipment-with-sparkline"
-          ><a href="/equipment/${safe(item.id)}"
-            >${sanitizeString(item.name)}</a
-          >
-          ${renderTrainingSparkline(item.trainingsByQuarter)}</div
-        >
-      `
-    ),
-    items => html`
+  if (area.equipmentCategories.length === 0) {
+    return html`
       <div>
-        <strong>RED equipment:</strong>
-        <div>${joinHtml(items)}</div>
+        <strong>Equipment:</strong>
+        <div>${joinHtml(area.equipment.map(renderEquipmentItem))}</div>
       </div>
-    `
+    `;
+  }
+  const inCategory = (id: AreaViewModel['equipmentCategories'][number]['id']) =>
+    area.equipment.filter(item =>
+      O.exists(categoryId => categoryId === id)(item.areaCategoryId)
+    );
+  const known = new Set(area.equipmentCategories.map(category => category.id));
+  const other = area.equipment.filter(
+    item =>
+      !O.exists((categoryId: UUID) => known.has(categoryId))(
+        item.areaCategoryId
+      )
   );
+  return html`
+    <div>
+      <strong>Equipment:</strong>
+      <div class="area-eq-groups">
+        ${joinHtml(
+          area.equipmentCategories.flatMap(category => {
+            const items = inCategory(category.id);
+            return items.length === 0
+              ? []
+              : [renderEquipmentGroup(sanitizeString(category.name), items)];
+          })
+        )}
+        ${other.length === 0
+          ? html``
+          : renderEquipmentGroup(html`Other`, other)}
+      </div>
+    </div>
+  `;
 };
 
 const renderArea =
   (viewModel: ViewModel) =>
   (area: AreaViewModel) => {
-  const activeOwners = area.owners.filter(owner => owner.isActiveOwner);
-  const inactiveOwners = area.owners.filter(owner => !owner.isActiveOwner);
+  // The verdict is only evaluated for super-users, the only viewers of the
+  // inactive-owners section; everyone else sees the full owner list.
+  const evaluatedOwners = area.owners
+    .filter(owner => O.isSome(owner.verdict))
+    .map(owner => ({...owner, ...getVerdict(owner)}));
+  const activeOwners = evaluatedOwners.filter(owner => owner.isActiveOwner);
+  const inactiveOwners = evaluatedOwners.filter(owner => !owner.isActiveOwner);
   const publiclyVisibleOwners = viewModel.canManageAreas
     ? activeOwners
     : area.owners;
   // Only areas with red equipment have anything to train on, so only they get
   // the trainings column.
-  const showTrainings = area.equipment.length > 0 && viewModel.canSeeTrainings;
+  const showTrainings =
+    area.equipment.some(item => item.category === 'red') &&
+    viewModel.canSeeTrainings;
   return html`
   <article id="area-${safe(area.id)}">
-    <h2>${sanitizeString(area.name)}</h2>
+    <div class="area-heading">
+      <h2>${sanitizeString(area.name)}</h2>
+      ${area.canManage
+        ? html`<a class="button" href="/areas/manage?area=${safe(area.id)}"
+            >Manage area</a
+          >`
+        : html``}
+    </div>
     ${O.isSome(area.email)
       ? html`<p><strong>Mailing list:</strong> ${mailTo(area.email.value, O.none, O.none)}</p>`
       : html``}
-    <div>${renderEquipment(area.equipment)}</div>
+    <div>${renderEquipment(area)}</div>
     ${renderActiveOwners(
       area.id,
       publiclyVisibleOwners,
@@ -240,22 +345,6 @@ const renderArea =
       showTrainings
     )}
     ${viewModel.canManageAreas ? renderInactiveOwners(area.id, inactiveOwners, viewModel.canManageAreas, viewModel.canSeeOwnerPrivateDetails, showTrainings) : html``}
-    ${
-      viewModel.canManageAreas ? html`<div class="wrap">
-      <a class="button" href="/areas/add-owner?area=${safe(area.id)}"
-        >Add owner</a
-      >
-      <a class="button" href="/equipment/add?area=${safe(area.id)}"
-        >Add RED equipment</a
-      >
-      <a class="button" href="/areas/set-mailing-list?area=${safe(area.id)}"
-        >Set mailing list</a
-      >
-      <a class="button" href="/areas/remove?area=${safe(area.id)}"
-        >Remove area</a
-      >
-    </div>` : html``
-    }
   </article>
 `;
 };
@@ -267,14 +356,14 @@ const renderAreas = (viewModel: ViewModel) => {
   return pipe(viewModel.areas, RA.map(renderArea(viewModel)), joinHtml);
 };
 
-const addAreaCallToAction = html`
-  <a class="button" href="/areas/create">Add area of responsibility</a>
-`;
+const addAreaCallToAction = superUserActions(
+  superUserButton('/areas/create', html`Add area of responsibility`)
+);
 
 export const render = (viewModel: ViewModel) => html`
   <div class="stack-large">
     <h1>Areas</h1>
-    ${viewModel.canManageAreas ? html`<div>${addAreaCallToAction}</div>` : html``}
+    ${viewModel.canManageAreas ? addAreaCallToAction : html``}
     <section class="stack-large">${renderAreas(viewModel)}</section>
   </div>
 `;

@@ -22,6 +22,29 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ### Other
 - `make fix` - Auto-fix linting issues
 - `make smoketest` - Run smoke tests
+- `./scripts/audit-guide-urls.ts <shared-db-dump.json>` - Check each machine's
+  recorded equipment-guide address against equipment.makespace.org, and list
+  the machines with none (the dump comes from `/debug/dump-shared-db/json`;
+  delete it afterwards, it contains member data)
+- `BASE_URL=... TOKEN=... ./scripts/seed-guide-urls.sh` - One-off: record the
+  guide address for the machines that had one as of 2026-09-24
+- `make notification-drill` - Play the trouble-ticket notification situations
+  (summaries, live mail, role changes, opting out) through a throwaway
+  in-memory copy of the app and report who would be told what. It checks its
+  own expectations, so it fails if the stack misbehaves.
+  `make notification-drill ARGS=--list` lists the situations, `ARGS=--text`
+  prints the full wording, and `DRILL_TO=you@example.com SMTP_HOST=... make
+  notification-drill ARGS=--send` sends them to one inbox, plus-addressed per
+  imaginary person, so the emails can be read in a real mail client
+- Trouble ticket notifications are held back until `TROUBLE_TICKET_NOTIFY_TO`
+  is set: unset means nobody, a comma-separated list means only those
+  addresses, `all` means everybody. Everything else still runs and held-back
+  mail is logged, so the stack can be deployed and watched before anybody's
+  inbox is involved - see `docs/trouble-ticket-notifications.md`
+- The sync worker emails the management team when Recurly records an unusual
+  number of blocked payments (`RECURLY_ALERT_BLOCKED_THRESHOLD` within
+  `RECURLY_ALERT_WINDOW_HOURS`, default 10 in 24), and a weekly Recurly
+  summary every Monday - see `docs/recurly-monitoring.md`
 - Local app: http://localhost:8080
 - Mailcatcher (dev emails): http://localhost:1080
 
@@ -83,7 +106,9 @@ The codebase maintains separation between the write side and read side:
 ### External Integrations
 - **Recurly**: Subscription status, payment information
 - **Google Sheets**: Training quiz results and trouble tickets
-- **Paxton**: Access control (read from external service)
+- **Paxton / Net2**: NOT integrated. Fob access control is deliberately left in
+  the door system; no code, config or credential for it exists in this app. See
+  `/roadmap` ("Fob-based access control"), which is still to do.
 - Sync worker (`src/sync-worker/`) periodically syncs external data into events
 
 ### Database
@@ -163,18 +188,29 @@ The codebase maintains separation between the write side and read side:
 
 ## API Endpoints
 
-Bearer token authentication required (header: `Authorization: Bearer <ADMIN_API_BEARER_TOKEN>`):
+Bearer token authentication required (header: `Authorization: Bearer <ADMIN_API_BEARER_TOKEN>`).
+Every `command()` route in `src/routes.ts` also registers a bearer-token twin at
+`/api/<noun>/<verb>` (see `src/http/command-to-handlers.ts`); the notable ones:
 
-- `POST /api/link-number-to-email` - Link member number with email
-- `POST /api/declare-super-user` - Grant super user privileges
-- `POST /api/create-area` - Create a new area
+- `POST /api/members/create` - Link member number with email
+- `POST /api/super-users/declare` - Grant super user privileges
+- `POST /api/areas/create` - Create a new area
+- `POST /api/trouble-tickets/create` - Manually create a trouble ticket (seeding/manual entry)
+- `POST /api/equipment/set-guide-url` - Record a machine's equipment-guide address
+- `POST /api/trouble-tickets/set-equipment` / `edit-title` - Ticket admin actions (API-only, no form)
+- `POST /api/training-quiz/backfill-timeline` - One-time quiz history weave (see docs/training-quiz-migration.md)
+- `POST /api/trouble-tickets/backfill-timeline` - One-time trouble-ticket history weave (see docs/trouble-ticket-migration.md)
 
-See README.md for curl examples.
+`scripts/populate-local-dev.sh` shows working curl examples for the common ones.
+
+E-ink displays use a separate token: `GET /e-ink/<n>.png` takes
+`Authorization: Bearer <EINK_DISPLAY_TOKEN>` (see docs/eink-displays.md). Which
+machine display `<n>` shows is set by a super-user at `/e-ink`.
 
 ## Development Notes
 
 - Server renders pages server-side with minimal client JS (e.g., GridJS for tables)
 - Use `deps.logger` (pino) for logging, not console.log
 - Configuration loaded from environment via `src/configuration.ts`
-- Session secret and token secret must be set in production
+- Session secret, token secret and the e-ink display token (`EINK_DISPLAY_TOKEN`) must be set in production
 - Deployment to Fly.io (makespace-app.fly.dev) and app.makespace.org

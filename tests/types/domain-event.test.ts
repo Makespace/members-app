@@ -31,6 +31,27 @@ describe('DomainEvent', () => {
     });
   });
 
+  describe('PurchasingAreaCreated', () => {
+    const recorded = {
+      type: 'PurchasingAreaCreated',
+      actor: {tag: 'system'},
+      recordedAt: '2026-02-20T00:00:00.000Z',
+      id: 'd1428735-0482-49c4-b16b-82503ccea74b',
+      name: 'Craft & Art',
+      yearlyBudgetPence: 150_000,
+    };
+
+    it('counts one recorded before activation existed as active', () => {
+      const decoded = unwrap(DomainEvent.decode(recorded));
+      expect(decoded).toMatchObject({active: true});
+    });
+
+    it('keeps an inactive one inactive', () => {
+      const decoded = unwrap(DomainEvent.decode({...recorded, active: false}));
+      expect(decoded).toMatchObject({active: false});
+    });
+  });
+
   it('validates MemberDetailsUpdated', () => {
     const event: unknown = {
       type: 'MemberDetailsUpdated',
@@ -47,6 +68,41 @@ describe('DomainEvent', () => {
       recordedAt: new Date(1991, 1, 20),
       memberNumber: 1337,
       name: 'Molly Millions',
+    });
+  });
+
+  it('validates MemberEmailLinkedByAdmin', () => {
+    const event: unknown = {
+      type: 'MemberEmailLinkedByAdmin',
+      actor: {tag: 'system'},
+      recordedAt: '1991-02-20T00:00:00.000Z',
+      memberNumber: 1337,
+      email: 'billing@example.com',
+    };
+    const decoded = unwrap(DomainEvent.decode(event));
+    expect(decoded).toMatchObject({type: 'MemberEmailLinkedByAdmin', memberNumber: 1337, email: 'billing@example.com'});
+  });
+
+  it('validates MemberFobRecorded', () => {
+    const event: unknown = {
+      type: 'MemberFobRecorded',
+      actor: {tag: 'system'},
+      recordedAt: '1991-02-20T00:00:00.000Z',
+      memberNumber: 1337,
+      fobId: 4321,
+      accessLevel: 'Member',
+      paxtonName: 'Molly 1337 Millions',
+    };
+
+    const decoded = unwrap(DomainEvent.decode(event));
+    expect(decoded).toEqual({
+      type: 'MemberFobRecorded',
+      actor: {tag: 'system'},
+      recordedAt: new Date(1991, 1, 20),
+      memberNumber: 1337,
+      fobId: 4321,
+      accessLevel: 'Member',
+      paxtonName: 'Molly 1337 Millions',
     });
   });
 

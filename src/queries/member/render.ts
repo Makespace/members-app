@@ -1,3 +1,4 @@
+import {ownerAgreementStatus} from '../../owner-agreement/agreement';
 import {getGravatarProfile, getGravatarThumbnail} from '../../templates/avatar';
 import {Html, html, sanitizeOption} from '../../types/html';
 import {ViewModel} from './view-model';
@@ -10,6 +11,8 @@ import {otherMemberNumbersTooltip} from '../shared-render/other-member-numbers-t
 import {renderTrainingMatrix} from '../training-matrix/render';
 import {renderOwnerAgreementStatus} from '../shared-render/owner-agreement';
 import {renderMemberEmails} from '../shared-render/member-emails';
+import {renderMemberFobs} from '../shared-render/member-fobs';
+import {renderBilling} from './render-billing';
 
 const ownPageBanner = html`<h1>This is your profile!</h1>`;
 
@@ -75,6 +78,22 @@ export const render = (viewModel: ViewModel) => html`
           </tr>
         ` : html``
       }
+      ${
+        viewModel.isSuperUser ? html`
+          <tr>
+            <th scope="row">
+              <p>Paxton fobs</p>
+              <p><small>As recorded from the Paxton export</small></p>
+            </th>
+            <td>
+              ${renderMemberFobs(
+                viewModel.member.memberNumber,
+                viewModel.member.fobs
+              )}
+            </td>
+          </tr>
+        ` : html``
+      }
       <tr>
         <th scope="row">
           <p>Name</p>
@@ -114,7 +133,10 @@ export const render = (viewModel: ViewModel) => html`
             <th scope="row">Owner agreement</th>
             <td>
               ${renderOwnerAgreementStatus(
-                viewModel.member.agreementSigned,
+                ownerAgreementStatus(
+                  viewModel.member.ownerAgreement,
+                  new Date()
+                ),
                 true
               )}
             </td>
@@ -123,4 +145,5 @@ export const render = (viewModel: ViewModel) => html`
       ${renderTrainingMatrix(viewModel.trainingMatrix)}
     </tbody>
   </table>
+  ${renderBilling(viewModel)}
 `;

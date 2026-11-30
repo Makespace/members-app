@@ -12,10 +12,11 @@ import {StatusCodes} from 'http-status-codes';
 import { getFullQuizResultsForMember } from '../../read-models/external-state/equipment-quiz';
 import { constructTrainingMatrix } from '../training-matrix/construct-view-model';
 import { getRecurlyStatusForMember } from '../../read-models/external-state/recurly-status';
+import { getBillingForMember } from '../../read-models/external-state/recurly-billing';
 
 export const constructViewModel =
   (
-    deps: Pick<Dependencies, 'sharedReadModel' | 'getSheetDataByMemberNumber' | 'extDB'>,
+    deps: Pick<Dependencies, 'sharedReadModel' | 'extDB'>,
     user: User
   ) =>
   (memberNumber: number): TE.TaskEither<FailureWithStatus, ViewModel> => async () => {
@@ -24,8 +25,9 @@ export const constructViewModel =
       return E.left(failureWithStatus('No such user', StatusCodes.NOT_FOUND)());
     }
 
+    const memberDetails = deps.sharedReadModel.members.getByMemberNumber(memberNumber);
     const memberScoped = deps.sharedReadModel.members.getAsActor(user)(memberNumber);
-    if (O.isNone(memberScoped)) {
+    if (O.isNone(memberDetails) || O.isNone(memberScoped)) {
       return E.left(failureWithStatus('No such member', StatusCodes.NOT_FOUND)());
     }
 
@@ -34,13 +36,22 @@ export const constructViewModel =
       return E.left(failureWithStatus('Failed to get training status', StatusCodes.INTERNAL_SERVER_ERROR)());
     }
 
+    const isSuperUser = O.isSome(userDetails) && userDetails.value.isSuperUser;
+
     return E.right({
       user,
       isSelf: memberNumber === user.memberNumber,
       member: memberScoped.value,
-      isSuperUser: O.isSome(userDetails) && userDetails.value.isSuperUser,
+      isSuperUser,
       trainingMatrix: constructTrainingMatrix(memberScoped.value, deps.sharedReadModel, quizData.right),
-      recurlyStatus: await getRecurlyStatusForMember(deps.extDB)(memberScoped.value),
+      // Subscription matching needs the member's emails before display redaction.
+      recurlyStatus: await getRecurlyStatusForMember(deps.extDB)(memberDetails.value),
+      // Somebody's billing history is for the people who chase it, not for
+      // them and not for anybody else. Not fetched at all unless the viewer is
+      // one of those people, so it cannot reach a template by accident.
+      billing: isSuperUser
+        ? O.some(await getBillingForMember(deps.extDB)(memberScoped.value))
+        : O.none,
     });
   };
 

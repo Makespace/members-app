@@ -12,13 +12,18 @@ export type SanitizedString = string & {
 // Export required as we want to re-export the output of stuff like `export const loginLink = safe('/login')`
 export type Safe = string & {readonly Safe: unique symbol};
 
+// Safe in text and in quoted attribute values alike: sanitize-html escapes
+// <, > and &, but leaves quotes, which would end an attribute early (letting
+// a value like `" onfocus="...` add attributes of its own).
 export const sanitizeString = (input: string): SanitizedString =>
   sanitize(input, {
     // Given our usage of the library we want to escape everything.
     allowedTags: [],
     allowedAttributes: {},
     disallowedTagsMode: 'recursiveEscape',
-  }) as SanitizedString;
+  })
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;') as SanitizedString;
 
 export const sanitizeOption = (
   data: O.Option<string | number>
@@ -67,7 +72,14 @@ export type CompleteHtmlDocument = Html & {
 
 const httpResponseConstructors = {
   CompleteHtmlPage: (rendered: CompleteHtmlDocument) => ({rendered}),
-  LoggedInContent: (input: {title: HtmlSubstitution; body: Html}) => input,
+  LoggedInContent: (input: {
+    title: HtmlSubstitution;
+    body: Html;
+    // Replaces the navbar's generic Back button for this page only. Some
+    // pages are reached from several places, so "back" is less useful than
+    // naming where the reader most likely wants to go next.
+    backLink?: {href: string; label: string};
+  }) => input,
   Raw: (input: {body: string; contentType: string}) => input,
   Redirect: (url: string) => ({url}),
 };
@@ -78,3 +90,9 @@ export const HttpResponse = toTaggedContructors(httpResponseConstructors);
 
 export const toLoggedInContent = (title: HtmlSubstitution) => (body: Html) =>
   HttpResponse.LoggedInContent({title, body});
+
+// As above, but naming where this page's Back button should go instead.
+export const toLoggedInContentWithBackLink =
+  (title: HtmlSubstitution, backLink: {href: string; label: string}) =>
+  (body: Html) =>
+    HttpResponse.LoggedInContent({title, body, backLink});

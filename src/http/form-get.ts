@@ -1,3 +1,4 @@
+import {renderBanners, systemBanners, toBanner} from '../templates/banners';
 import {Request, Response} from 'express';
 import * as O from 'fp-ts/Option';
 import * as TE from 'fp-ts/TaskEither';
@@ -8,6 +9,7 @@ import {oopsPage, pageTemplate} from '../templates';
 import {Form} from '../types/form';
 import {CompleteHtmlDocument, sanitizeString} from '../types/html';
 import {logInPath} from '../authentication/login/routes';
+import {rememberReturnTo} from '../authentication/login/return-to';
 import { liftActorOrUser } from '../read-models/lift-actor-or-user';
 import { FailureWithStatus, failureWithStatus } from '../types/failure-with-status';
 import { StatusCodes } from 'http-status-codes';
@@ -22,6 +24,7 @@ export const formGet =
   async (req: Request, res: Response<CompleteHtmlDocument>) => {
     const user = getUserFromSession(deps)(req.session);
     if (O.isNone(user)) {
+      rememberReturnTo(req, req.originalUrl);
       res.redirect(logInPath);
       return;
     }
@@ -46,15 +49,28 @@ export const formGet =
         readModel: deps.sharedReadModel,
       })),
       TE.map(form.renderForm),
-      TE.map(({title, body}) =>
+      TE.map(({title, body, backLink}) =>
         pageTemplate(
           title,
           user.value,
-          member.value.isSuperUser,
+          {
+            isSuperUser: member.value.isSuperUser,
+            isOwner: member.value.ownerOf.length > 0,
+          },
           navBarViewModel(
             deps.sharedReadModel.area.getAllMinimal(),
             deps.sharedReadModel.equipment.getForAreaMinimal
-          )
+          ),
+          renderBanners(
+            [
+              ...systemBanners(member.value, new Date()),
+              ...deps.sharedReadModel.notifications
+                .getForMember(member.value, new Date())
+                .map(toBanner),
+            ],
+            req.path
+          ),
+          backLink
         )(body)
       ),
       TE.matchW(

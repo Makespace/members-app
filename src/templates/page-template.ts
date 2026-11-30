@@ -13,17 +13,19 @@ export const pageTemplate =
   (
     title: HtmlSubstitution,
     user: User,
-    isSuperUser: boolean,
-    navBarModel: NavBarViewModel
+    viewer: {isSuperUser: boolean; isOwner: boolean},
+    navBarModel: NavBarViewModel,
+    banners: Html = html``,
+    backLink?: {href: string; label: string}
   ) =>
   (body: Html) =>
     html`
       <!doctype html>
       <html lang="en">
         ${head(title)}
-        <header>${navBar(user, isSuperUser, navBarModel)}</header>
+        <header>${navBar(user, viewer, navBarModel, backLink)}</header>
         <body>
-          ${body} ${gridJs()}
+          ${banners} ${body} ${gridJs()}
         </body>
       </html>
     ` as CompleteHtmlDocument;

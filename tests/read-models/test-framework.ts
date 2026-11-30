@@ -13,6 +13,7 @@ import {ensureEventTableExists} from '../../src/init-dependencies/event-store/en
 import {Actor, DomainEvent} from '../../src/types';
 import {pipe} from 'fp-ts/lib/function';
 import {commands, Command} from '../../src/commands';
+import {receiptFileStore} from '../../src/purchasing/receipt-files';
 import {commitEvent} from '../../src/init-dependencies/event-store/commit-event';
 import {arbitraryActor, getRightOrFail, getTaskEitherRightOrFail} from '../helpers';
 import * as libsqlClient from '@libsql/client';
@@ -51,6 +52,13 @@ type ToFrameworkCommands<T> = {
   };
 };
 
+// The e-ink display token the test app is configured with, and the header a
+// display sends with it.
+const TEST_DISPLAY_TOKEN = 'test-display-token';
+export const displayAuthorization = {
+  authorization: `Bearer ${TEST_DISPLAY_TOKEN}`,
+};
+
 export type TestFramework = {
   getAllEvents: () => Promise<ReadonlyArray<StoredDomainEvent>>;
   getAllEventsByType: <T extends EventName>(
@@ -61,7 +69,10 @@ export type TestFramework = {
   depsForCommands: Dependencies;
   eventStoreDb: libsqlClient.Client;
   extDB: ExternalStateDB;
-  getTroubleTicketData: Dependencies['getTroubleTicketData'];
+  // The libsql client under extDB, exposed so tests can count external-cache
+  // statements by wrapping execute.
+  extDBClient: libsqlClient.Client;
+  getTroubleTicketData: ReturnType<typeof getTroubleTicketData>;
   updateTrainingSheetCache: SyncWorkerDependencies['updateTrainingSheetCache'];
   updateTroubleTicketCache: SyncWorkerDependencies['updateTroubleTicketCache'];
   close: () => void;
@@ -109,6 +120,13 @@ export const initTestFramework = async (): Promise<TestFramework> => {
   const frameworkGetAllEventsByType = <EN extends EventName>(eventType: EN) =>
     pipe(getAllEventsByType(eventDB)(eventType), T.map(getRightOrFail))();
   const depsForCommands: Dependencies = {
+    conf: {
+      PUBLIC_URL: 'http://localhost:8080',
+      TOKEN_SECRET: 'test-token-secret',
+      GMAIL_IMPORT_MAILBOX: '',
+      MANAGEMENT_TEAM_AREA_ID: '',
+      EINK_DISPLAY_TOKEN: TEST_DISPLAY_TOKEN,
+    } as Dependencies['conf'],
     commitEvent: frameworkCommitEvent,
     getAllEvents: getAllEvents(eventDB),
     getDeletedEvents: getDeletedEvents(eventDB),
@@ -124,12 +142,9 @@ export const initTestFramework = async (): Promise<TestFramework> => {
     lastQuizSync: lastSync(extDBDrizzle),
     getSheetData: getSheetData(extDBDrizzle),
     getSheetDataByMemberNumber: getSheetDataByMemberNumber(extDBDrizzle),
-    getTroubleTicketData: getTroubleTicketData(
-      extDBDrizzle,
-      O.some(TROUBLE_TICKET_SHEET_ID)
-    ),
     getEventByIndex: getEventByIndex(eventDB),
     getDeletedEventByIndex: getDeletedEventByIndex(eventDB),
+    receiptFiles: receiptFileStore(eventDB),
   };
 
   const frameworkify =
@@ -154,38 +169,67 @@ export const initTestFramework = async (): Promise<TestFramework> => {
     updateTroubleTicketCache: updateTroubleTicketCache(extDBDrizzle),
     eventStoreDb: eventDB,
     extDB: extDBDrizzle,
+    extDBClient,
     sharedReadModel,
     depsForCommands,
     close: () => {
       eventDB.close();
       extDBClient.close();
+      sharedReadModel.close();
     },
     lastSync: lastSync(extDBDrizzle),
     getSheetData: getSheetData(extDBDrizzle),
     getSheetDataByMemberNumber: getSheetDataByMemberNumber(extDBDrizzle),
     commands: {
+      notificationPreferences: {
+        set: frameworkify(commands.notificationPreferences.set),
+      },
       area: {
         create: frameworkify(commands.area.create),
         remove: frameworkify(commands.area.remove),
         addOwner: frameworkify(commands.area.addOwner),
         removeOwner: frameworkify(commands.area.removeOwner),
         setMailingList: frameworkify(commands.area.setMailingList),
+        addNameAlias: frameworkify(commands.area.addNameAlias),
+        removeNameAlias: frameworkify(commands.area.removeNameAlias),
+        addEquipmentCategory: frameworkify(commands.area.addEquipmentCategory),
+        removeEquipmentCategory: frameworkify(
+          commands.area.removeEquipmentCategory
+        ),
+        setEquipmentCategories: frameworkify(
+          commands.area.setEquipmentCategories
+        ),
       },
       equipment: {
         add: frameworkify(commands.equipment.add),
+        rename: frameworkify(commands.equipment.rename),
+        setCategory: frameworkify(commands.equipment.setCategory),
+        setMachines: frameworkify(commands.equipment.setMachines),
+        setTrainingRequirements: frameworkify(
+          commands.equipment.setTrainingRequirements
+        ),
         trainingSheet: frameworkify(commands.equipment.trainingSheet),
+        setGuideUrl: frameworkify(commands.equipment.setGuideUrl),
+        setRiskAssessmentUrl: frameworkify(
+          commands.equipment.setRiskAssessmentUrl
+        ),
+        setLearnPoints: frameworkify(commands.equipment.setLearnPoints),
         removeTrainingSheet: frameworkify(
           commands.equipment.removeTrainingSheet
         ),
         markObsolete: frameworkify(commands.equipment.markObsolete),
+        addNameAlias: frameworkify(commands.equipment.addNameAlias),
+        removeNameAlias: frameworkify(commands.equipment.removeNameAlias),
       },
       trainers: {
         add: frameworkify(commands.trainers.add),
+        remove: frameworkify(commands.trainers.remove),
         markTrained: frameworkify(commands.trainers.markTrained),
         revokeTrained: frameworkify(commands.trainers.revokeTrained),
         markMemberTrainedBy: frameworkify(
           commands.trainers.markMemberTrainedBy
         ),
+        arrangeTraining: frameworkify(commands.trainers.arrangeTraining),
       },
       members: {
         editName: frameworkify(commands.members.editName),
@@ -197,6 +241,9 @@ export const initTestFramework = async (): Promise<TestFramework> => {
           commands.members.sendEmailVerification
         ),
         verifyEmail: frameworkify(commands.members.verifyEmail),
+        recordFob: frameworkify(commands.members.recordFob),
+        removeFob: frameworkify(commands.members.removeFob),
+        linkRecurlyEmail: frameworkify(commands.members.linkRecurlyEmail),
       },
       memberNumbers: {
         linkNumberToEmail: frameworkify(
@@ -220,13 +267,79 @@ export const initTestFramework = async (): Promise<TestFramework> => {
       trainingQuiz: {
         record: frameworkify(commands.trainingQuiz.record),
       },
+      notifications: {
+        create: frameworkify(commands.notifications.create),
+        dismiss: frameworkify(commands.notifications.dismiss),
+        revoke: frameworkify(commands.notifications.revoke),
+      },
+      troubleTickets: {
+        record: frameworkify(commands.troubleTickets.record),
+        raise: frameworkify(commands.troubleTickets.raise),
+        raisePublic: frameworkify(commands.troubleTickets.raisePublic),
+        claim: frameworkify(commands.troubleTickets.claim),
+        create: frameworkify(commands.troubleTickets.create),
+        assign: frameworkify(commands.troubleTickets.assign),
+        assignTo: frameworkify(commands.troubleTickets.assignTo),
+        resolve: frameworkify(commands.troubleTickets.resolve),
+        park: frameworkify(commands.troubleTickets.park),
+        needsHelp: frameworkify(commands.troubleTickets.needsHelp),
+        postUpdate: frameworkify(commands.troubleTickets.postUpdate),
+        setEquipment: frameworkify(commands.troubleTickets.setEquipment),
+        editTitle: frameworkify(commands.troubleTickets.editTitle),
+      },
+      mailbox: {
+        archive: frameworkify(commands.mailbox.archive),
+        unarchive: frameworkify(commands.mailbox.unarchive),
+        createTicket: frameworkify(commands.mailbox.createTicket),
+      },
+      purchasingArea: {
+        create: frameworkify(commands.purchasingArea.create),
+        rename: frameworkify(commands.purchasingArea.rename),
+        setBudget: frameworkify(commands.purchasingArea.setBudget),
+        setSmallPurchaseAmount: frameworkify(
+          commands.purchasingArea.setSmallPurchaseAmount
+        ),
+        setAllowance: frameworkify(commands.purchasingArea.setAllowance),
+        assignArea: frameworkify(commands.purchasingArea.assignArea),
+        unassignArea: frameworkify(commands.purchasingArea.unassignArea),
+        addPurchaser: frameworkify(commands.purchasingArea.addPurchaser),
+        removePurchaser: frameworkify(commands.purchasingArea.removePurchaser),
+        setYearBudget: frameworkify(commands.purchasingArea.setYearBudget),
+        setExtension: frameworkify(commands.purchasingArea.setExtension),
+        removeSpend: frameworkify(commands.purchasingArea.removeSpend),
+        activate: frameworkify(commands.purchasingArea.activate),
+        deactivate: frameworkify(commands.purchasingArea.deactivate),
+        remove: frameworkify(commands.purchasingArea.remove),
+      },
+      purchaseRequest: {
+        submit: frameworkify(commands.purchaseRequest.submit),
+        approve: frameworkify(commands.purchaseRequest.approve),
+        decline: frameworkify(commands.purchaseRequest.decline),
+        markBought: frameworkify(commands.purchaseRequest.markBought),
+        markInvoiceSent: frameworkify(commands.purchaseRequest.markInvoiceSent),
+        uploadReceipt: frameworkify(commands.purchaseRequest.uploadReceipt),
+      },
+      trainingSessions: {
+        signUp: frameworkify(commands.trainingSessions.signUp),
+        cancelPlace: frameworkify(commands.trainingSessions.cancelPlace),
+        cancel: frameworkify(commands.trainingSessions.cancel),
+        expressInterest: frameworkify(
+          commands.trainingSessions.expressInterest
+        ),
+      },
+      einkDisplays: {
+        assign: frameworkify(commands.einkDisplays.assign),
+        unassign: frameworkify(commands.einkDisplays.unassign),
+      },
     },
     trainingSummaryDeps: {
       logger,
       commitEvent: frameworkCommitEvent,
       sharedReadModel,
       getSheetData: getSheetData(extDBDrizzle),
-      sendEmail: jest.fn(() => TE.right('success')),
+      // A plain stub rather than a jest mock, so this framework can also be
+      // built by a script outside the test runner.
+      sendEmail: () => TE.right('success'),
       lastQuizSync: lastSync(extDBDrizzle),
       conf: {
         PUBLIC_URL: 'https://localhost' as NonEmptyString,

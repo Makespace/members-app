@@ -10,15 +10,25 @@ import {navBar, navBarViewModel} from '../../src/templates/navbar';
 import {EmailAddress} from '../../src/types';
 import {User} from '../../src/types/user';
 
-const renderNav = (isSuperUser: boolean, areas: ReadonlyArray<Area>) => {
+const renderNav = (
+  isSuperUser: boolean,
+  areas: ReadonlyArray<Area>,
+  isOwner = false
+) => {
   const viewModel = navBarViewModel(areas, areaId => {
     const area = areas.find(candidate => candidate.id === areaId);
     return (area?.equipment ?? []).map(equipment => ({
       id: equipment.id,
       name: equipment.name,
       areaId,
+      category: equipment.category,
+      machineNames: equipment.machineNames,
       trainingSheetId: equipment.trainingSheetId,
+      guideUrl: equipment.guideUrl,
+      riskAssessmentUrl: equipment.riskAssessmentUrl,
+      learnPoints: equipment.learnPoints,
       removedAt: equipment.removedAt,
+      areaCategoryId: O.none,
     }));
   });
   const rendered = navBar(
@@ -26,7 +36,7 @@ const renderNav = (isSuperUser: boolean, areas: ReadonlyArray<Area>) => {
       emailAddress: faker.internet.email() as EmailAddress,
       memberNumber: faker.number.int({min: 1}),
     } as User,
-    isSuperUser,
+    {isSuperUser, isOwner},
     viewModel
   );
   const body = document.createElement('body');
@@ -39,8 +49,14 @@ const makeEquipment = (name: string, removed = false): Equipment => ({
   name,
   trainers: [],
   trainedMembers: [],
-  trainingSheetId: O.none,
+  category: 'red' as const,
+  machineNames: [],
+    trainingSheetId: O.none,
+  guideUrl: O.none,
+  riskAssessmentUrl: O.none,
+  learnPoints: [],
   removedAt: removed ? O.some(new Date('2026-01-01T00:00:00.000Z')) : O.none,
+  areaCategoryId: O.none,
   area: {
     id: faker.string.uuid() as UUID,
     name: 'Parent area',
@@ -74,8 +90,13 @@ describe('navBar', () => {
     const page = renderNav(false, areas);
 
     expect(page.textContent).toContain('Areas & tools');
-    expect(page.textContent).toContain('Raise an issue');
+    expect(page.textContent).toContain('Get trained');
     expect(page.textContent).toContain('Community');
+    expect(
+      page
+        .querySelector('[data-page-nav-panel="sites"] a[href="/about"]')
+        ?.textContent?.trim()
+    ).toStrictEqual('About this app');
     expect(page.textContent).toContain('All areas');
     expect(page.textContent).toContain('Log out');
   });
@@ -94,9 +115,59 @@ describe('navBar', () => {
     ).toStrictEqual('/me');
   });
 
+  it('shows state chevrons on the expandable navigation controls', () => {
+    const page = renderNav(false, areas);
+
+    expect(
+      page.querySelector('[data-page-nav-toggle="areas"] .page-nav__chevron')
+    ).not.toBeNull();
+    expect(
+      page.querySelector('[data-page-nav-toggle="sites"] .page-nav__chevron')
+    ).not.toBeNull();
+  });
+
+  it('renders an accessible mobile navigation toggle', () => {
+    const page = renderNav(false, areas);
+    const toggle = page.querySelector('[data-page-nav-mobile-toggle]');
+
+    expect(toggle?.tagName).toStrictEqual('BUTTON');
+    expect(toggle?.getAttribute('aria-expanded')).toStrictEqual('false');
+    expect(toggle?.getAttribute('aria-label')).toStrictEqual('Open menu');
+    expect(toggle?.textContent?.trim()).toStrictEqual('Menu');
+    expect(toggle?.querySelector('.page-nav__mobile-menu-close')).not.toBeNull();
+  });
+
   it('renders admin only for super users', () => {
-    expect(renderNav(false, areas).textContent).not.toContain('Admin');
-    expect(renderNav(true, areas).textContent).toContain('Admin');
+    expect(renderNav(false, areas).querySelector('.page-nav__admin')).toBeNull();
+    const adminLink = renderNav(true, areas).querySelector<HTMLAnchorElement>(
+      '.page-nav__admin'
+    );
+    expect(adminLink).not.toBeNull();
+    expect(adminLink?.getAttribute('href')).toStrictEqual('/admin');
+    expect(adminLink?.textContent).toContain('Admin');
+  });
+
+  // Same page either way: an owner who is also a super-user finds the admin
+  // links below their own areas there.
+  it.each([
+    [false, 'Owner'],
+    [true, 'Owner'],
+  ])('labels it Owner for an owner (super-user: %s)', (isSuperUser, label) => {
+    const link = renderNav(isSuperUser, areas, true).querySelector(
+      '.page-nav__admin'
+    );
+    expect(link?.textContent?.trim()).toStrictEqual(label);
+    expect(link?.getAttribute('href')).toStrictEqual('/admin');
+  });
+
+  // Everyone can report a problem, so everyone gets the link; the landing
+  // page decides what each member can go on to see.
+  it('renders the trouble-tickets link for every member', () => {
+    expect(renderNav(false, areas).textContent).toContain('Trouble tickets');
+    expect(renderNav(true, areas).textContent).toContain('Trouble tickets');
+    expect(renderNav(false, areas, true).textContent).toContain(
+      'Trouble tickets'
+    );
   });
 
   it('requests a simple profile image when no custom Gravatar exists', () => {
@@ -135,6 +206,29 @@ describe('navBar', () => {
     expect(links.some(link => link?.startsWith('/equipment/'))).toBeTruthy();
   });
 
+  it('renders a mobile control for returning from tools to the area list', () => {
+    const page = renderNav(false, areas);
+    const backButton = page.querySelector('[data-page-nav-area-back]');
+
+    expect(backButton?.tagName).toStrictEqual('BUTTON');
+    expect(backButton?.textContent?.trim()).toStrictEqual('Back to all areas');
+    expect(
+      backButton?.querySelector('.page-nav__mobile-back-chevron')
+    ).not.toBeNull();
+    expect(
+      page.querySelectorAll('.page-nav__area-button .page-nav__area-chevron')
+    ).toHaveLength(areas.length);
+  });
+
+  it('renders an always-visible desktop scrollbar for the area list', () => {
+    const page = renderNav(false, areas);
+
+    expect(page.querySelector('[data-page-nav-area-scrollbar]')).not.toBeNull();
+    expect(
+      page.querySelector('[data-page-nav-area-scrollbar-thumb]')
+    ).not.toBeNull();
+  });
+
   it('links each tool panel and desktop area button to its area', () => {
     const page = renderNav(false, areas);
     const areaLink = page.querySelector(
@@ -171,6 +265,7 @@ describe('navBar', () => {
     }));
 
     expect(links).toStrictEqual([
+      {label: 'About this app', href: '/about'},
       {
         label: 'Equipment website',
         href: 'https://equipment.makespace.org',

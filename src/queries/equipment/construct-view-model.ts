@@ -6,14 +6,24 @@ import {
   failureWithStatus,
   FailureWithStatus,
 } from '../../types/failure-with-status';
+import {
+  getGuideLinkChecks,
+  GuideLinkCheck,
+} from '../../read-models/external-state/guide-links';
 import {ViewModel} from './view-model';
 import {User} from '../../types';
 import {UUID} from 'io-ts-types';
+import {DateTime} from 'luxon';
 import {StatusCodes} from 'http-status-codes';
 import {
   FullQuizResultsForEquipment,
   getFullQuizResultsForEquipment,
 } from '../../read-models/external-state/equipment-quiz';
+import {upcomingTrainingSessions} from '../shared-render/upcoming-training-sessions';
+import {
+  splitByHow,
+  waitingFromQuizResults,
+} from '../shared-render/waiting-for-training';
 
 export const constructViewModel =
   (deps: Dependencies, user: User) =>
@@ -50,6 +60,9 @@ export const constructViewModel =
             trainer => trainer.memberNumber === user.memberNumber
           ) !== -1
       ),
+      TE.let('upcomingTrainings', ({equipment}) =>
+        upcomingTrainingSessions(deps.sharedReadModel, equipment, new Date())
+      ),
       TE.let(
         'isSuperUserOrOwnerOfArea',
         ({isSuperUser, isOwner}) => isSuperUser || isOwner
@@ -57,6 +70,43 @@ export const constructViewModel =
       TE.let(
         'isSuperUserOrTrainerOfArea',
         ({isSuperUser, isTrainer}) => isSuperUser || isTrainer
+      ),
+      TE.let('tickets', ({equipment}) => {
+        const forThisMachine = deps.sharedReadModel.troubleTickets
+          .getAll()
+          .filter(ticket => ticket.equipmentId === equipment.id);
+        // A rolling thirty days rather than the calendar month: "two
+        // resolved recently" should not become "none" because it is the
+        // first of the month.
+        const since = DateTime.now().minus({days: 30});
+        // When a ticket was resolved is in its change log rather than on the
+        // ticket, and this is only ever one machine's tickets, so reading
+        // them here costs a handful of rows.
+        const resolvedRecently = deps.sharedReadModel.troubleTickets
+          .getChangeLog(forThisMachine.map(ticket => ticket.id))
+          .filter(
+            row =>
+              row.eventType === 'TroubleTicketResolved' &&
+              // Quiet resolutions are tidying up rather than work anybody
+              // did on the machine: counting them would say a machine is
+              // being looked after when its old tickets were merely closed.
+              row.details.quiet !== 'true' &&
+              DateTime.fromJSDate(row.at) >= since
+          ).length;
+        return {
+          active: forThisMachine.filter(
+            ticket => ticket.status !== 'Resolved'
+          ).length,
+          resolvedRecently,
+        };
+      }),
+      TE.bind('guideLink', ({equipment}) =>
+        pipe(
+          TE.fromTask<ReadonlyMap<string, GuideLinkCheck>, FailureWithStatus>(
+            () => getGuideLinkChecks(deps.extDB)()
+          ),
+          TE.map(checks => O.fromNullable(checks.get(equipment.id as string)))
+        )
       ),
       TE.bind('quizResults', ({equipment}) => {
         if (O.isNone(equipment.trainingSheetId)) {
@@ -76,5 +126,22 @@ export const constructViewModel =
             )();
           })
         );
+      }),
+      TE.bind('waiting', ({equipment, quizResults}) =>
+        waitingFromQuizResults(deps, equipment, quizResults, new Date())
+      ),
+      TE.let('training', ({equipment, waiting}) => {
+        const since = DateTime.now().minus({days: 30});
+        return {
+          activeTrainers: equipment.trainers.length,
+          trainingsRecently: equipment.trainedMembers.filter(
+            member => DateTime.fromJSDate(member.trainedSince) >= since
+          ).length,
+          // The same list as the machine's trainings page and the Owner
+          // page: quiz passes (including unlinked ones) and members who told
+          // the trainers, less those Recurly says have lapsed.
+          doneOnlineTraining: splitByHow(waiting).doneOnlineTraining.length,
+          askedToBeTrained: splitByHow(waiting).askedOnly.length,
+        };
       })
     );

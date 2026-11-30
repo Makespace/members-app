@@ -23,8 +23,18 @@ import {
 } from './google/util';
 import {formatValidationErrors} from 'io-ts-reporters';
 import {SyncWorkerDependencies} from './dependencies';
+import {
+  logQuizDateDryRun,
+  MisreadTimestamp,
+  misreadTimestamps,
+  safely,
+} from './quiz-date-dry-run';
 
-const ROW_BATCH_SIZE = 50;
+// Rows per Sheets API call. Google's quota meters requests, not rows, and we
+// re-read whole sheets every cycle (tail-reading broke on mid-sheet inserts -
+// see issue #208) - so big batches are what keeps us inside the quota. The
+// payload stays small: only the mapped columns' formattedValues are fetched.
+const ROW_BATCH_SIZE = 1000;
 const FORM_RESPONSES_SHEET_REGEX = /^Form Responses [0-9]*/i;
 
 export type SyncTrainingSheetDependencies = Pick<
@@ -178,7 +188,9 @@ const pullTrainingSheetRows = async (
   trainingSheetId: string,
   sheet: GoogleSheetMetadata,
   timezone: string,
-  initialRowStart: number
+  initialRowStart: number,
+  // For the quiz date dry run; filled in as the rows are read.
+  dryRun: {locale: string; rowsRead: number; misread: MisreadTimestamp[]}
 ): Promise<ReadonlyArray<SheetDataTable['rows'][0]>> => {
   log.info('Pulling training sheet rows starting at row %s', initialRowStart);
   const resultantRows: SheetDataTable['rows'][0][] = [];
@@ -202,6 +214,12 @@ const pullTrainingSheetRows = async (
       maxCol
     );
     log.info('Pulled data from google, extracting...');
+    safely(log, () => {
+      dryRun.rowsRead += data.sheets[0].data[0]?.rowData?.length ?? 0;
+      dryRun.misread.push(
+        ...misreadTimestamps(sheet, timezone, dryRun.locale, data, rowStart)
+      );
+    });
     resultantRows.push(
       ...extractGoogleSheetData(
         log,
@@ -274,6 +292,11 @@ const syncTrainingSheet = async (
   const rows: SheetDataTable['rows'][0][] = [];
   for (const sheet of sheets) {
     const sheetLog = log.child({sheet_name: sheet.name});
+    const dryRun = {
+      locale: initialMeta.properties.locale,
+      rowsRead: 0,
+      misread: [] as MisreadTimestamp[],
+    };
     const sheetRows = await pullTrainingSheetRows(
       sheetLog,
       google,
@@ -285,7 +308,16 @@ const syncTrainingSheet = async (
       // We used to keep track of the last row that had been scanned and only scan later rows but this
       // broke down as google forms sometimes inserts rows into the middle of the document.
       // https://github.com/Makespace/members-app/issues/208
-      2
+      2,
+      dryRun
+    );
+    safely(sheetLog, () =>
+      logQuizDateDryRun(
+        sheetLog,
+        dryRun.locale,
+        dryRun.rowsRead,
+        dryRun.misread
+      )
     );
     rows.push(...sheetRows);
   }

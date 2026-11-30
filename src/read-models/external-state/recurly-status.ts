@@ -1,24 +1,26 @@
 import { ExternalStateDB } from "../../sync-worker/external-state-db";
 import { recurlySubscriptionTable } from "../../sync-worker/recurly/recurly-data-table";
-import { EmailAddress } from "../../types";
-import { gt, inArray, and } from 'drizzle-orm';
+import { gt, and } from 'drizzle-orm';
 import { DateTime, Duration } from "luxon";
 import { MemberCoreInfo } from "../shared-state/return-types";
 import * as O from 'fp-ts/Option';
+import { memberRecurlyEmails, subscriptionMatches } from "./recurly-account-match";
 
 // If we haven't had a recurly update for an entry in the last 3 days then consider it stale and ignore it.
-const RECURLY_TTL = Duration.fromObject({days: 3});
+export const RECURLY_TTL = Duration.fromObject({days: 3});
 
 export type RecurlyStatus = 'inactive' | 'active';
 
-const _getRecurlyStatus = (extDB: ExternalStateDB) => async (emails: EmailAddress[]): Promise<RecurlyStatus> => {
+// How a member's addresses are matched to accounts (by billing email or
+// account code, case-insensitively) lives in recurly-account-match.ts.
+const _getRecurlyStatus = (extDB: ExternalStateDB) => async (emails: ReadonlyArray<string>): Promise<RecurlyStatus> => {
     const entries = await extDB
         .select({
             hasActiveSubscription: recurlySubscriptionTable.hasActiveSubscription,
         })
         .from(recurlySubscriptionTable)
         .where(and(
-            inArray(recurlySubscriptionTable.email, emails),
+            subscriptionMatches(emails),
             gt(recurlySubscriptionTable.cacheLastUpdated, DateTime.now().minus(RECURLY_TTL).toJSDate())
         ))
         .all();
@@ -26,7 +28,7 @@ const _getRecurlyStatus = (extDB: ExternalStateDB) => async (emails: EmailAddres
 };
 
 export const getRecurlyStatusForMember = (extDB: ExternalStateDB) => async (member: Pick<MemberCoreInfo, 'emails'>): Promise<RecurlyStatus> => {
-    return _getRecurlyStatus(extDB)(member.emails.filter(e => O.isSome(e.verifiedAt)).map(e => e.emailAddress));
+    return _getRecurlyStatus(extDB)(memberRecurlyEmails(member));
 }
 
 // --- Detailed membership reasons ---------------------------------------------
@@ -54,7 +56,7 @@ export type RecurlyFlags = {
 // Aggregates every fresh recurly row for the given emails into one set of flags.
 // Returns O.none when there's no fresh data at all, so callers can distinguish
 // "we know there's nothing live" (expired) from "we don't currently know" (no-data).
-const _getRecurlyFlags = (extDB: ExternalStateDB) => async (emails: EmailAddress[]): Promise<O.Option<RecurlyFlags>> => {
+const _getRecurlyFlags = (extDB: ExternalStateDB) => async (emails: ReadonlyArray<string>): Promise<O.Option<RecurlyFlags>> => {
     if (emails.length === 0) {
         return O.none;
     }
@@ -68,7 +70,7 @@ const _getRecurlyFlags = (extDB: ExternalStateDB) => async (emails: EmailAddress
         })
         .from(recurlySubscriptionTable)
         .where(and(
-            inArray(recurlySubscriptionTable.email, emails),
+            subscriptionMatches(emails),
             gt(recurlySubscriptionTable.cacheLastUpdated, DateTime.now().minus(RECURLY_TTL).toJSDate())
         ))
         .all();
@@ -104,8 +106,51 @@ export const recurlyReasons = (flags: O.Option<RecurlyFlags>): ReadonlyArray<Rec
 export const getRecurlyReasonsForMember = (extDB: ExternalStateDB) => async (
     member: Pick<MemberCoreInfo, 'emails'>
 ): Promise<{flags: O.Option<RecurlyFlags>; reasons: ReadonlyArray<RecurlyReason>}> => {
-    const flags = await _getRecurlyFlags(extDB)(
-        member.emails.filter(e => O.isSome(e.verifiedAt)).map(e => e.emailAddress)
-    );
+    const flags = await _getRecurlyFlags(extDB)(memberRecurlyEmails(member));
     return {flags, reasons: recurlyReasons(flags)};
+};
+
+// Same flags as getRecurlyReasonsForMember, for callers that already hold
+// *verified* email addresses (e.g. the /areas page resolves owner emails in
+// bulk) and so need no per-member expansion at all. Takes plain strings
+// because the Recurly match is case-insensitive text against the cache; the
+// EmailAddress brand is for identity, not for this lookup.
+export const getRecurlyFlagsForVerifiedEmails = (extDB: ExternalStateDB) => async (
+    verifiedEmails: ReadonlyArray<string>
+): Promise<O.Option<RecurlyFlags>> => _getRecurlyFlags(extDB)([...verifiedEmails]);
+
+// Bulk form of the active check, for lists (e.g. the waiting-for-training
+// queue): one query over everyone's addresses rather than one per member.
+//
+// Returns the active status of every fresh subscription row whose billing
+// email matches any of the given addresses, keyed by lowercased billing
+// email. The caller maps each member's addresses to the billing emails they
+// resolve to (resolveAccountEmailsFrom) and looks the answer up: a member is
+// active iff any of their billing emails is active here, and a member whose
+// addresses resolve to nothing in this map is "no data" (the caller decides
+// what to do with that - the queue keeps them, so a stale cache cannot empty
+// it).
+export const getActiveStatusByEmail = (extDB: ExternalStateDB) => async (
+    emails: ReadonlyArray<string>
+): Promise<ReadonlyMap<string, boolean>> => {
+    if (emails.length === 0) {
+        return new Map();
+    }
+    const rows = await extDB
+        .select({
+            email: recurlySubscriptionTable.email,
+            hasActiveSubscription: recurlySubscriptionTable.hasActiveSubscription,
+        })
+        .from(recurlySubscriptionTable)
+        .where(and(
+            subscriptionMatches(emails),
+            gt(recurlySubscriptionTable.cacheLastUpdated, DateTime.now().minus(RECURLY_TTL).toJSDate())
+        ))
+        .all();
+    const activeByEmail = new Map<string, boolean>();
+    for (const row of rows) {
+        const key = row.email.toLowerCase();
+        activeByEmail.set(key, (activeByEmail.get(key) ?? false) || row.hasActiveSubscription);
+    }
+    return activeByEmail;
 };
