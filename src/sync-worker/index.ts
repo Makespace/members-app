@@ -14,8 +14,11 @@ import {setTimeout} from 'node:timers/promises';
 import {SyncWorkerDependencies} from './dependencies';
 import {trainingSummaryEmail} from './training-summary/training_summary_email';
 import {checkGuideLinks} from './guide-links/check_guide_links';
+import {syncMeetupTrainings} from './meetup/sync_meetup_trainings';
+import {fetchUpcomingMeetupEvents} from './meetup/fetch-meetup-events';
 import { Duration } from 'luxon';
 import {notifyPurchaseRequests} from './notify_purchase_requests';
+import {notifyPurchaseReceipts} from './notify_purchase_receipts';
 import {notifyTrainingSessions} from './notify_training_sessions';
 import {notifyRecurlyActivity} from './notify_recurly_activity';
 
@@ -43,6 +46,9 @@ const OWNER_AGREEMENT_REMINDER_INTERVAL_MS = 60 * 60 * 1000;
 // Matches the Recurly sync: checking more often would only re-read the same
 // cached payments.
 const RECURLY_ACTIVITY_CHECK_INTERVAL_MS = 20 * 60 * 1000;
+// Often enough that a training posted on Meetup shows up within the quarter
+// hour, and gently enough for an endpoint we borrow rather than pay for.
+const MEETUP_TRAINING_SYNC_INTERVAL_MS = 15 * 60 * 1000;
 
 async function syncExternDataPeriodically(
   deps: SyncWorkerDependencies,
@@ -62,9 +68,21 @@ async function syncExternDataPeriodically(
   let lastGuideLinkCheck = 0;
   let lastOwnerAgreementReminder = 0;
   let lastRecurlyActivityCheck = 0;
+  let lastMeetupTrainingSync = 0;
   while (true) {
     try {
       const now = Date.now();
+      if (now - lastMeetupTrainingSync > MEETUP_TRAINING_SYNC_INTERVAL_MS) {
+        // Contained, like the guide link check: Meetup being down must not
+        // skip the loop's pause and starve everything after it.
+        try {
+          await syncMeetupTrainings(deps, fetchUpcomingMeetupEvents);
+        } catch (err) {
+          deps.logger.error(err, 'Meetup training sync failed');
+        } finally {
+          lastMeetupTrainingSync = Date.now();
+        }
+      }
       const lastHeartbeatAgoMs = now - lastHeartbeat;
       const lastEquipmentSyncCheckAgoMs = now - lastEquipmentSyncCheck;
       const lastTroubleTicketCheckAgoMs = now - lastTroubleTicketCheck;
@@ -152,6 +170,7 @@ async function syncExternDataPeriodically(
         await notifyRoleChanges(deps);
         await notifySiteNotifications(deps);
         await notifyPurchaseRequests(deps);
+        await notifyPurchaseReceipts(deps);
         await notifyTrainingSessions(deps);
         lastTroubleTicketNotify = Date.now();
       }

@@ -1,4 +1,5 @@
 import {Config} from '../configuration';
+import {receiptFileStore} from '../purchasing/receipt-files';
 import {Dependencies} from '../dependencies';
 import {createRateLimiter} from './rate-limit-sending-of-emails';
 import {sendEmail} from './send-email';
@@ -20,6 +21,7 @@ import {initSharedReadModel} from '../read-models/shared-state';
 import {lastSync} from '../sync-worker/db/last_sync';
 import {getSheetData, getSheetDataByMemberNumber} from '../sync-worker/db/get_sheet_data';
 import { initExternalStateDB } from '../sync-worker/external-state-db';
+import {initRecurlyWriteGateway} from '../recurly-write/recurly-write-gateway';
 
 // pino-http logs every request's headers at debug, and production logs at
 // debug, on to Sentry Logs too: without this the bearer tokens (the admin
@@ -106,6 +108,8 @@ export const initDependencies = (
     lastQuizSync: lastSync(extDB),
     getSheetData: getSheetData(extDB),
     getSheetDataByMemberNumber: getSheetDataByMemberNumber(extDB),
+    recurlyWrite: initRecurlyWriteGateway(logger, conf.RECURLY_WRITE_TOKEN),
+    receiptFiles: receiptFileStore(eventDB),
     // getPassedQuizResults: getPassedQuizResults(dbClient),
     // getFailedQuizResults: getFailedQuizResults(dbClient),
   };

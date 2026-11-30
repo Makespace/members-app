@@ -23,6 +23,7 @@ import {
   MinimalArea,
   MinimalEquipment,
   PurchaseRequest,
+  PurchasingAllowance,
   PurchasingArea,
   PurchasingAreaSummary,
 } from './return-types';
@@ -102,6 +103,7 @@ import {
   getPurchaseRequest,
   getAllPurchaseRequests,
   purchasingAreaHasHistory,
+  getPurchasingAllowances,
   hasNotifiedForPurchaseEvent,
   notifiedAboutRequest,
   getPurchaseRequests,
@@ -120,8 +122,18 @@ import {
   getTrainingSession,
   getUpcomingTrainingSessionsForEquipment,
   hasNotifiedForTrainingSessionEvent,
+  getAllUpcomingTrainingSessions,
   TrainingSession,
 } from './training-sessions/get';
+import {
+  getTrainingRequirements,
+  TrainingRequirements,
+} from './training-requirements/get';
+import {
+  getTrainingInterestForEquipment,
+  getTrainingInterestOf,
+  TrainingInterest,
+} from './training-interest/get';
 
 export type SharedReadModel = {
   db: BetterSQLite3Database;
@@ -252,6 +264,8 @@ export type SharedReadModel = {
     getRequest: (id: UUID) => O.Option<PurchaseRequest>;
     getAllRequests: () => ReadonlyArray<PurchaseRequest>;
     hasHistory: (purchasingAreaId: UUID) => boolean;
+    // The yearly allowance per Area, each from a budget year, oldest first.
+    allowances: () => ReadonlyArray<PurchasingAllowance>;
     hasNotifiedForEvent: (eventIndex: number) => boolean;
     notifiedAbout: (requestId: UUID) => ReadonlyArray<number>;
   };
@@ -268,6 +282,14 @@ export type SharedReadModel = {
     memberNumbersWhoHaveArranged: (equipmentId: UUID) => ReadonlyArray<number>;
     allForEquipment: (equipmentId: UUID) => ReadonlyArray<TrainingSession>;
     hasNotifiedForEvent: (eventIndex: number) => boolean;
+    allUpcoming: (now: Date) => ReadonlyArray<TrainingSession>;
+  };
+  trainingRequirements: {
+    get: (equipmentId: UUID) => TrainingRequirements;
+  };
+  trainingInterest: {
+    forEquipment: (equipmentId: UUID) => ReadonlyArray<TrainingInterest>;
+    of: (equipmentId: UUID, memberNumber: number) => O.Option<TrainingInterest>;
   };
 };
 
@@ -391,6 +413,7 @@ export const initSharedReadModel = (
       getRequest: getPurchaseRequest(readModelDb),
       getAllRequests: getAllPurchaseRequests(readModelDb),
       hasHistory: purchasingAreaHasHistory(readModelDb),
+      allowances: getPurchasingAllowances(readModelDb),
       hasNotifiedForEvent: hasNotifiedForPurchaseEvent(readModelDb),
       notifiedAbout: notifiedAboutRequest(readModelDb),
     },
@@ -406,6 +429,14 @@ export const initSharedReadModel = (
         getMemberNumbersWhoHaveArrangedTraining(readModelDb),
       allForEquipment: getAllTrainingSessionsForEquipment(readModelDb),
       hasNotifiedForEvent: hasNotifiedForTrainingSessionEvent(readModelDb),
+      allUpcoming: getAllUpcomingTrainingSessions(readModelDb),
+    },
+    trainingRequirements: {
+      get: getTrainingRequirements(readModelDb),
+    },
+    trainingInterest: {
+      forEquipment: getTrainingInterestForEquipment(readModelDb),
+      of: getTrainingInterestOf(readModelDb),
     },
   };
 };

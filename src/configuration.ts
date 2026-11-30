@@ -45,6 +45,9 @@ const Config = t.strict({
   TURSO_TOKEN: t.union([t.undefined, t.string]),
   TURSO_GOOGLE_DB_TOKEN: t.union([t.undefined, t.string]),
   RECURLY_TOKEN: t.union([t.undefined, t.string]),
+  // A separate Recurly key that can write, used only by the gateway in
+  // src/recurly-write/. Unset means the app cannot change anything in Recurly.
+  RECURLY_WRITE_TOKEN: t.union([t.undefined, t.string]),
   // How long a member can be behind before the outstanding-invoices page files
   // them under "remove fob access" and then "cancel membership". Trustees set
   // these, so they are tunable without a code change.
@@ -92,6 +95,12 @@ const Config = t.strict({
   // Area whose owners are the directors, who hear about purchase requests
   // needing director approval. '' falls back to the super users.
   DIRECTORS_AREA_ID: tt.withFallback(t.string, ''),
+  // Where receipts and invoices uploaded for bought purchases are emailed,
+  // for the accountant.
+  PURCHASE_RECEIPTS_EMAIL: withDefaultIfEmpty(
+    t.string,
+    'management@makespace.org'
+  ),
 });
 
 export type Config = t.TypeOf<typeof Config>;
