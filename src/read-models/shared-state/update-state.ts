@@ -1,4 +1,5 @@
 import {DomainEvent, StoredDomainEvent} from '../../types/domain-event';
+import {StoredPurchaseReceipt} from './purchasing/receipts';
 import {UUID} from 'io-ts-types';
 import * as O from 'fp-ts/Option';
 import {
@@ -36,10 +37,15 @@ import {
   purchaseRequestNotificationsTable,
   purchasingAreaSpendTable,
   purchasingAreaYearBudgetsTable,
+  purchasingAllowancesTable,
+  purchasingAreaExtensionsTable,
   einkDisplaysTable,
   trainingSessionsTable,
   trainingSessionAttendeesTable,
   trainingSessionNotificationsTable,
+  equipmentTrainingRequirementsTable,
+  equipmentTrainingPrerequisitesTable,
+  trainingInterestTable,
 } from './state';
 import {signUpsCloseAt} from '../../training-sessions/sign-ups';
 import {BetterSQLite3Database} from 'drizzle-orm/better-sqlite3';
@@ -1195,6 +1201,21 @@ const _updateState =
         }
         break;
       }
+      case 'TroubleTicketUpdatePosted': {
+        const ticket = tx
+          .select({id: troubleTicketsTable.id})
+          .from(troubleTicketsTable)
+          .where(eq(troubleTicketsTable.id, event.ticketId))
+          .get();
+        if (ticket === undefined) {
+          throw new InconsistentEventError(
+            `Unable to post an update on unknown trouble ticket '${event.ticketId}'`
+          );
+        }
+        // Progress only: the status stays where it is.
+        recordTicketChange(tx, event, {update: event.update});
+        break;
+      }
       case 'TroubleTicketEquipmentSet': {
         const rows = tx
           .update(troubleTicketsTable)
@@ -1312,6 +1333,7 @@ const _updateState =
             id: event.id,
             name: event.name,
             yearlyBudgetPence: event.yearlyBudgetPence,
+            smallPurchaseAmountPence: event.smallPurchaseAmountPence,
             active: event.active,
             createdAt: event.recordedAt,
           })
@@ -1334,6 +1356,7 @@ const _updateState =
         tx.delete(purchasingAreaAreasTable).where(eq(purchasingAreaAreasTable.purchasingAreaId, id)).run();
         tx.delete(purchasersTable).where(eq(purchasersTable.purchasingAreaId, id)).run();
         tx.delete(purchasingAreaYearBudgetsTable).where(eq(purchasingAreaYearBudgetsTable.purchasingAreaId, id)).run();
+        tx.delete(purchasingAreaExtensionsTable).where(eq(purchasingAreaExtensionsTable.purchasingAreaId, id)).run();
         const rows = tx.delete(purchasingAreasTable).where(eq(purchasingAreasTable.id, id)).run();
         if (rows.changes === 0) {
           throw new InconsistentEventError(`Unable to remove purchasing area ${id} - unknown purchasing area`);
@@ -1357,6 +1380,53 @@ const _updateState =
           .run();
         if (rows.changes === 0) {
           throw new InconsistentEventError(`Unable to set budget of purchasing area ${event.purchasingAreaId} - unknown purchasing area`);
+        }
+        break;
+      }
+      case 'PurchasingAreaSmallRepairsAmountSet':
+        // The small repairs amount was dropped with the 2027 budget system;
+        // any set before then no longer means anything.
+        break;
+      case 'PurchasingAreaSmallPurchaseAmountSet': {
+        const rows = tx.update(purchasingAreasTable)
+          .set({smallPurchaseAmountPence: event.smallPurchaseAmountPence})
+          .where(eq(purchasingAreasTable.id, event.purchasingAreaId))
+          .run();
+        if (rows.changes === 0) {
+          throw new InconsistentEventError(`Unable to set small purchase amount of purchasing area ${event.purchasingAreaId} - unknown purchasing area`);
+        }
+        break;
+      }
+      case 'PurchasingAllowanceSet': {
+        tx.insert(purchasingAllowancesTable)
+          .values({
+            fromBudgetYear: event.fromBudgetYear,
+            allowancePerAreaPence: event.allowancePerAreaPence,
+          })
+          .onConflictDoUpdate({
+            target: purchasingAllowancesTable.fromBudgetYear,
+            set: {allowancePerAreaPence: event.allowancePerAreaPence},
+          })
+          .run();
+        break;
+      }
+      case 'PurchasingAreaExtensionSet': {
+        const forYear = (table: typeof purchasingAreaExtensionsTable | typeof purchasingAreaYearBudgetsTable) =>
+          and(
+            eq(table.purchasingAreaId, event.purchasingAreaId),
+            eq(table.budgetYear, event.budgetYear)
+          );
+        // It takes over from a whole year's budget set the old way.
+        tx.delete(purchasingAreaYearBudgetsTable).where(forYear(purchasingAreaYearBudgetsTable)).run();
+        tx.delete(purchasingAreaExtensionsTable).where(forYear(purchasingAreaExtensionsTable)).run();
+        if (event.extensionPence > 0) {
+          tx.insert(purchasingAreaExtensionsTable)
+            .values({
+              purchasingAreaId: event.purchasingAreaId,
+              budgetYear: event.budgetYear,
+              extensionPence: event.extensionPence,
+            })
+            .run();
         }
         break;
       }
@@ -1463,6 +1533,11 @@ const _updateState =
             purchasesJson: JSON.stringify(event.purchases),
             justification: event.justification,
             isMemberPaidConsumable: event.isMemberPaidConsumable,
+            // A request from before the type was asked is known to be
+            // member-paid when it was a consumable; otherwise unknown.
+            purchaseType:
+              event.purchaseType ??
+              (event.isMemberPaidConsumable ? 'member-paid' : null),
             affectedAreaIdsJson: JSON.stringify(event.affectedAreaIds),
             healthAndSafetyRisk: event.healthAndSafetyRisk,
             proposalJson:
@@ -1522,6 +1597,59 @@ const _updateState =
         if (rows.changes === 0) {
           throw new InconsistentEventError(`Unable to mark purchase request ${event.id} bought - unknown purchase request`);
         }
+        break;
+      }
+      case 'PurchaseRequestInvoiceSent': {
+        const rows = tx.update(purchaseRequestsTable)
+          .set({
+            invoiceSentAt: event.recordedAt,
+            invoiceSentByMemberNumber:
+              event.actor.tag === 'user' ? event.actor.user.memberNumber : null,
+          })
+          .where(eq(purchaseRequestsTable.id, event.id))
+          .run();
+        if (rows.changes === 0) {
+          throw new InconsistentEventError(`Unable to mark invoice sent for purchase request ${event.id} - unknown purchase request`);
+        }
+        break;
+      }
+      case 'PurchaseRequestReceiptUploaded': {
+        const existing = tx
+          .select({
+            receiptsJson: purchaseRequestsTable.receiptsJson,
+            invoiceSentAt: purchaseRequestsTable.invoiceSentAt,
+            invoiceSentByMemberNumber:
+              purchaseRequestsTable.invoiceSentByMemberNumber,
+          })
+          .from(purchaseRequestsTable)
+          .where(eq(purchaseRequestsTable.id, event.id))
+          .get();
+        if (!existing) {
+          throw new InconsistentEventError(`Unable to add receipts to purchase request ${event.id} - unknown purchase request`);
+        }
+        const uploadedByMemberNumber =
+          event.actor.tag === 'user' ? event.actor.user.memberNumber : null;
+        const receipts: ReadonlyArray<StoredPurchaseReceipt> = [
+          ...(JSON.parse(existing.receiptsJson) as ReadonlyArray<StoredPurchaseReceipt>),
+          ...event.files.map(file => ({
+            ...file,
+            uploadedAtMs: event.recordedAt.getTime(),
+            uploadedByMemberNumber,
+          })),
+        ];
+        // Uploading sends it on to the accountant, so it counts as sent if
+        // nobody had already marked it.
+        const firstSent = existing.invoiceSentAt === null;
+        tx.update(purchaseRequestsTable)
+          .set({
+            receiptsJson: JSON.stringify(receipts),
+            invoiceSentAt: firstSent ? event.recordedAt : existing.invoiceSentAt,
+            invoiceSentByMemberNumber: firstSent
+              ? uploadedByMemberNumber
+              : existing.invoiceSentByMemberNumber,
+          })
+          .where(eq(purchaseRequestsTable.id, event.id))
+          .run();
         break;
       }
       case 'PurchaseRequestNotificationSent': {
@@ -1654,6 +1782,51 @@ const _updateState =
           .values({notifiedEventIndex: event.notifiedEventIndex})
           .onConflictDoNothing()
           .run();
+        break;
+      }
+      case 'TrainingInterestExpressed': {
+        tx.insert(trainingInterestTable)
+          .values({
+            equipmentId: event.equipmentId,
+            memberNumber: event.memberNumber,
+            firstExpressedAt: event.recordedAt,
+            lastExpressedAt: event.recordedAt,
+          })
+          .onConflictDoUpdate({
+            target: [
+              trainingInterestTable.equipmentId,
+              trainingInterestTable.memberNumber,
+            ],
+            set: {lastExpressedAt: event.recordedAt},
+          })
+          .run();
+        break;
+      }
+      case 'EquipmentTrainingRequirementsSet': {
+        tx.insert(equipmentTrainingRequirementsTable)
+          .values({
+            equipmentId: event.equipmentId,
+            quizRequired: event.quizRequired,
+          })
+          .onConflictDoUpdate({
+            target: equipmentTrainingRequirementsTable.equipmentId,
+            set: {quizRequired: event.quizRequired},
+          })
+          .run();
+        tx.delete(equipmentTrainingPrerequisitesTable)
+          .where(
+            eq(
+              equipmentTrainingPrerequisitesTable.equipmentId,
+              event.equipmentId
+            )
+          )
+          .run();
+        for (const prerequisiteEquipmentId of event.prerequisiteEquipmentIds) {
+          tx.insert(equipmentTrainingPrerequisitesTable)
+            .values({equipmentId: event.equipmentId, prerequisiteEquipmentId})
+            .onConflictDoNothing()
+            .run();
+        }
         break;
       }
       default: {

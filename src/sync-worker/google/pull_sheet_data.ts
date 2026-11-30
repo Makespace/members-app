@@ -30,6 +30,8 @@ export const GoogleTimezone = tt.withValidate(t.string, (input, context) =>
 export const GoogleSpreadsheetInitialMetadata = t.strict({
   properties: t.strict({
     timeZone: GoogleTimezone,
+    // Which way round the sheet writes dates, e.g. en_GB or en_US.
+    locale: tt.withFallback(t.string, ''),
   }),
   sheets: t.array(
     t.strict({
@@ -96,7 +98,7 @@ export const pullGoogleSheetDataMetadata =
         }).spreadsheets.get({
           spreadsheetId: trainingSheetId,
           includeGridData: false, // Only the metadata.
-          fields: 'sheets(properties),properties(timeZone)', // Only the metadata about the sheets.
+          fields: 'sheets(properties),properties(timeZone,locale)', // Only the metadata about the sheets.
         })
     );
     const decodedData = GoogleSpreadsheetInitialMetadata.decode(metadata.data);

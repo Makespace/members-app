@@ -13,6 +13,7 @@ import {ensureEventTableExists} from '../../src/init-dependencies/event-store/en
 import {Actor, DomainEvent} from '../../src/types';
 import {pipe} from 'fp-ts/lib/function';
 import {commands, Command} from '../../src/commands';
+import {receiptFileStore} from '../../src/purchasing/receipt-files';
 import {commitEvent} from '../../src/init-dependencies/event-store/commit-event';
 import {arbitraryActor, getRightOrFail, getTaskEitherRightOrFail} from '../helpers';
 import * as libsqlClient from '@libsql/client';
@@ -143,6 +144,7 @@ export const initTestFramework = async (): Promise<TestFramework> => {
     getSheetDataByMemberNumber: getSheetDataByMemberNumber(extDBDrizzle),
     getEventByIndex: getEventByIndex(eventDB),
     getDeletedEventByIndex: getDeletedEventByIndex(eventDB),
+    receiptFiles: receiptFileStore(eventDB),
   };
 
   const frameworkify =
@@ -203,6 +205,9 @@ export const initTestFramework = async (): Promise<TestFramework> => {
         rename: frameworkify(commands.equipment.rename),
         setCategory: frameworkify(commands.equipment.setCategory),
         setMachines: frameworkify(commands.equipment.setMachines),
+        setTrainingRequirements: frameworkify(
+          commands.equipment.setTrainingRequirements
+        ),
         trainingSheet: frameworkify(commands.equipment.trainingSheet),
         setGuideUrl: frameworkify(commands.equipment.setGuideUrl),
         setRiskAssessmentUrl: frameworkify(
@@ -278,6 +283,7 @@ export const initTestFramework = async (): Promise<TestFramework> => {
         resolve: frameworkify(commands.troubleTickets.resolve),
         park: frameworkify(commands.troubleTickets.park),
         needsHelp: frameworkify(commands.troubleTickets.needsHelp),
+        postUpdate: frameworkify(commands.troubleTickets.postUpdate),
         setEquipment: frameworkify(commands.troubleTickets.setEquipment),
         editTitle: frameworkify(commands.troubleTickets.editTitle),
       },
@@ -290,11 +296,16 @@ export const initTestFramework = async (): Promise<TestFramework> => {
         create: frameworkify(commands.purchasingArea.create),
         rename: frameworkify(commands.purchasingArea.rename),
         setBudget: frameworkify(commands.purchasingArea.setBudget),
+        setSmallPurchaseAmount: frameworkify(
+          commands.purchasingArea.setSmallPurchaseAmount
+        ),
+        setAllowance: frameworkify(commands.purchasingArea.setAllowance),
         assignArea: frameworkify(commands.purchasingArea.assignArea),
         unassignArea: frameworkify(commands.purchasingArea.unassignArea),
         addPurchaser: frameworkify(commands.purchasingArea.addPurchaser),
         removePurchaser: frameworkify(commands.purchasingArea.removePurchaser),
         setYearBudget: frameworkify(commands.purchasingArea.setYearBudget),
+        setExtension: frameworkify(commands.purchasingArea.setExtension),
         removeSpend: frameworkify(commands.purchasingArea.removeSpend),
         activate: frameworkify(commands.purchasingArea.activate),
         deactivate: frameworkify(commands.purchasingArea.deactivate),
@@ -305,11 +316,16 @@ export const initTestFramework = async (): Promise<TestFramework> => {
         approve: frameworkify(commands.purchaseRequest.approve),
         decline: frameworkify(commands.purchaseRequest.decline),
         markBought: frameworkify(commands.purchaseRequest.markBought),
+        markInvoiceSent: frameworkify(commands.purchaseRequest.markInvoiceSent),
+        uploadReceipt: frameworkify(commands.purchaseRequest.uploadReceipt),
       },
       trainingSessions: {
         signUp: frameworkify(commands.trainingSessions.signUp),
         cancelPlace: frameworkify(commands.trainingSessions.cancelPlace),
         cancel: frameworkify(commands.trainingSessions.cancel),
+        expressInterest: frameworkify(
+          commands.trainingSessions.expressInterest
+        ),
       },
       einkDisplays: {
         assign: frameworkify(commands.einkDisplays.assign),
