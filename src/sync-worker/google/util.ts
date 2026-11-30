@@ -1,5 +1,6 @@
 import * as O from 'fp-ts/Option';
 import * as E from 'fp-ts/Either';
+import * as A from 'fp-ts/Array';
 import * as t from 'io-ts';
 
 import {DateTime, Duration} from 'luxon';
@@ -166,3 +167,55 @@ export const extractTimestamp = (timezone: string) => {
     t.identity
   );
 };
+
+// Which way round a sheet writes its dates, from the locale Google reports for
+// it. A locale not listed gives no answer rather than a guess.
+const DATE_ORDER_BY_LOCALE: Record<string, 'month-first' | 'day-first'> = {
+  en_US: 'month-first',
+  en_GB: 'day-first',
+  en_IE: 'day-first',
+  en_AU: 'day-first',
+  en_NZ: 'day-first',
+};
+
+export const knowsDateOrder = (locale: string): boolean =>
+  Object.hasOwn(DATE_ORDER_BY_LOCALE, locale);
+
+const formatsForLocale = (locale: string): O.Option<string[]> =>
+  pipe(
+    knowsDateOrder(locale) ? O.some(DATE_ORDER_BY_LOCALE[locale]) : O.none,
+    O.map(order => [
+      order === 'month-first' ? 'M/d/yyyy H:m:s' : 'd/M/yyyy H:m:s',
+      'yyyy-MM-dd HH:mm:ss',
+    ])
+  );
+
+// Reads a timestamp the way the sheet itself writes it. extractTimestamp
+// guesses instead - it tries day-first and month-first patterns in turn - so
+// "5/11/2025" (5 November, in a UK sheet) comes out as 11 May. extractTimestamp
+// is kept as it is: quiz and trouble-ticket rows are deduplicated by a hash of
+// the date it produces.
+export const parseTimestampForLocale = (
+  raw: string,
+  timezone: string,
+  locale: string
+): O.Option<Date> =>
+  pipe(
+    formatsForLocale(locale),
+    O.flatMap(formats =>
+      pipe(
+        formats,
+        A.findFirstMap(format =>
+          pipe(
+            timestampValid(
+              raw,
+              timezone,
+              DateTime.fromFormat(raw, format, {setZone: true, zone: timezone}),
+              []
+            ),
+            O.fromEither
+          )
+        )
+      )
+    )
+  );
