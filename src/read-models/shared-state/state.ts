@@ -597,6 +597,8 @@ export const purchaseRequestsTable = defineTable(
       boughtAt INTEGER,
       boughtByMemberNumber INTEGER,
       actualCostPence INTEGER,
+      costCorrectedAt INTEGER,
+      costCorrectedByMemberNumber INTEGER,
       invoiceSentAt INTEGER,
       invoiceSentByMemberNumber INTEGER,
       receiptsJson TEXT NOT NULL DEFAULT '[]',
@@ -641,6 +643,9 @@ export const purchaseRequestsTable = defineTable(
     boughtAt: integer('boughtAt', {mode: 'timestamp_ms'}),
     boughtByMemberNumber: integer('boughtByMemberNumber'),
     actualCostPence: integer('actualCostPence'),
+    // The latest correction of what it cost, once paid: when, by whom.
+    costCorrectedAt: integer('costCorrectedAt', {mode: 'timestamp_ms'}),
+    costCorrectedByMemberNumber: integer('costCorrectedByMemberNumber'),
     // Once bought, its receipt or invoice passed on to the accountant (by
     // uploading it, or by hand or email): first when, by whom.
     invoiceSentAt: integer('invoiceSentAt', {mode: 'timestamp_ms'}),

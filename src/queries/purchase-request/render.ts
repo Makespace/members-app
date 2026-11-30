@@ -35,6 +35,8 @@ type ViewModel = {
   canDecide: boolean;
   // Who marked it bought, once someone has.
   buyerName: O.Option<string>;
+  // Who last corrected the amount paid, if anyone has.
+  costCorrectorName: O.Option<string>;
   // Who first passed its receipt or invoice on to the accountant.
   invoiceSenderName: O.Option<string>;
   // Whoever bought it, the area's purchasers and super users.
@@ -75,6 +77,41 @@ const renderBought = (request: PurchaseRequest, buyerName: O.Option<string>) =>
         <strong>Next:</strong> one of the area's purchasers (or a super user)
         pays for it and marks it as paid.
       </p>`;
+
+// Once paid: the latest correction of the amount, and the way to correct it
+// for whoever could mark it paid.
+const renderCostCorrection = (
+  request: PurchaseRequest,
+  correctorName: O.Option<string>,
+  canCorrect: boolean
+) =>
+  request.status !== 'bought' && request.status !== 'bought-directly'
+    ? html``
+    : html`${pipe(
+          request.costCorrectedAt,
+          O.match(
+            () => html``,
+            at => html`<p>
+              Amount paid corrected to
+              ${money(O.getOrElse(() => request.totalPence)(request.actualCostPence))}
+              ${pipe(
+                correctorName,
+                O.match(
+                  () => html``,
+                  name => html`by ${sanitizeString(name)}`
+                )
+              )}
+              on ${displayDate(DateTime.fromJSDate(at))}.
+            </p>`
+          )
+        )}
+        ${canCorrect
+          ? html`<p>
+              <a href="/purchase-requests/correct-cost?request=${request.id}"
+                >Correct the amount paid</a
+              >
+            </p>`
+          : html``}`;
 
 const renderReceipts = (request: PurchaseRequest, canView: boolean) =>
   request.receipts.length === 0
@@ -243,6 +280,7 @@ export const render = ({
   deciderName,
   canDecide,
   buyerName,
+  costCorrectorName,
   invoiceSenderName,
   canMarkInvoiceSent,
   canViewReceipts,
@@ -344,6 +382,7 @@ export const render = ({
           O.match(() => html``, renderProposal)
         )}
         ${renderDecision(request, deciderName, submitterName, buyerName)}
+        ${renderCostCorrection(request, costCorrectorName, canDecide)}
         ${renderInvoice(
           request,
           invoiceSenderName,

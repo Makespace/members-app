@@ -1583,6 +1583,21 @@ const _updateState =
         }
         break;
       }
+      case 'PurchaseRequestCostCorrected': {
+        const rows = tx.update(purchaseRequestsTable)
+          .set({
+            actualCostPence: event.actualCostPence,
+            costCorrectedAt: event.recordedAt,
+            costCorrectedByMemberNumber:
+              event.actor.tag === 'user' ? event.actor.user.memberNumber : null,
+          })
+          .where(eq(purchaseRequestsTable.id, event.id))
+          .run();
+        if (rows.changes === 0) {
+          throw new InconsistentEventError(`Unable to correct the cost of purchase request ${event.id} - unknown purchase request`);
+        }
+        break;
+      }
       case 'PurchaseRequestBought': {
         const rows = tx.update(purchaseRequestsTable)
           .set({

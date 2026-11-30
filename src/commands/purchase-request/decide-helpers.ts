@@ -34,7 +34,13 @@ export const receiptPagePath = (id: tt.UUID) =>
 // Where an approve or decline form sends the browser once saved: back to
 // the request.
 export const decisionAction = (
-  verb: 'approve' | 'decline' | 'mark-bought' | 'mark-invoice-sent' | 'upload-receipt',
+  verb:
+    | 'approve'
+    | 'decline'
+    | 'mark-bought'
+    | 'mark-invoice-sent'
+    | 'upload-receipt'
+    | 'correct-cost',
   id: tt.UUID,
   // Somewhere else to go once saved, e.g. on to the receipt step.
   then: (id: tt.UUID) => string = requestPath
@@ -131,6 +137,25 @@ export const receiptFromParams = fromParams(
   (rm, id) => requestBought(rm, id),
   canMarkInvoiceSent
 );
+
+// For correcting what a paid purchase cost: whoever could mark it paid.
+export const paidFromParams = fromParams((rm, id) => requestPaid(rm, id));
+
+// A paid purchase, after approval or directly, whose cost can be corrected.
+export const requestPaid = (
+  rm: SharedReadModel,
+  id: tt.UUID
+): E.Either<FailureWithStatus, PurchaseRequest> =>
+  pipe(
+    rm.purchasing.getRequest(id),
+    E.fromOption(notFound),
+    E.filterOrElse(isBought, () =>
+      failureWithStatus(
+        'The amount paid can only be corrected once the purchase has been paid for.',
+        StatusCodes.BAD_REQUEST
+      )()
+    )
+  );
 
 // A purchase that has been bought, after approval or directly.
 export const requestBought = (
