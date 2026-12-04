@@ -26,16 +26,28 @@ const renderSubmitter = (ticket: TroubleTicketView): Html => {
     : ticket.submittedEmail
       ? sanitizeString(ticket.submittedEmail)
       : null;
+  // A number typed on the public form that the ticket was not matched to.
+  // Shown, because it is often right, but not linked, because it proves
+  // nothing.
+  const typedNumber =
+    ticket.providedMemberNumber === null
+      ? html``
+      : html` <small
+          >(form said member ${safe(String(ticket.providedMemberNumber))}, not
+          confirmed)</small
+        >`;
   if (ticket.submittedMemberNumber !== null) {
     return name === null
-      ? html`Member ${renderMemberNumber(ticket.submittedMemberNumber)}`
+      ? html`Member ${renderMemberNumber(ticket.submittedMemberNumber)}${typedNumber}`
       : html`<a href="/member/${safe(String(ticket.submittedMemberNumber))}"
-          >${name}</a
-        >
-        (${renderMemberNumber(ticket.submittedMemberNumber)})`;
+            >${name}</a
+          >
+          (${renderMemberNumber(ticket.submittedMemberNumber)})${typedNumber}`;
   }
   // Nobody matched: what they typed is all there is.
-  return name === null ? html`Not provided` : html`${name}`;
+  return name === null
+    ? html`Not provided${typedNumber}`
+    : html`${name}${typedNumber}`;
 };
 
 const renderEquipment = (ticket: TroubleTicketView) =>
@@ -92,13 +104,32 @@ const renderAssignee = (assignee: AssigneeView) =>
     )
   );
 
-const renderAssignees = (assignees: ReadonlyArray<AssigneeView>) =>
+export const renderAssignees = (assignees: ReadonlyArray<AssigneeView>) =>
   assignees.length === 0
     ? html`<em>Nobody assigned</em>`
     : commaHtml(assignees.map(renderAssignee));
 
-const statusBadge = (status: TroubleTicketStatus) =>
-  html`<span class="tt-badge tt-badge--${safe(STATUS_SLUG[status])}"
+// Tickets in the management team's area are kept to that team and to
+// super-users. Say so wherever one is shown, so nobody who can see it takes
+// it for something every owner can read.
+// A small padlock: the fact is yes-or-no, so it needs no colour or box.
+export const managementOnlyMarker = (ticket: {managementOnly: boolean}) =>
+  ticket.managementOnly
+    ? html`<span
+        class="tt-private"
+        title="Management only: only the management team and super-users can see this ticket"
+        ><svg viewBox="0 0 12 14" aria-hidden="true" focusable="false">
+          <path
+            d="M3 6V4a3 3 0 0 1 6 0v2h.5A1.5 1.5 0 0 1 11 7.5v5A1.5 1.5 0 0 1 9.5 14h-7A1.5 1.5 0 0 1 1 12.5v-5A1.5 1.5 0 0 1 2.5 6H3zm1.5 0h3V4a1.5 1.5 0 0 0-3 0v2z"
+          /></svg
+        ><span class="visually-hidden">Management only</span></span
+      >`
+    : html``;
+
+// A ticket's status where it is read rather than clicked. Filter chips and
+// action buttons, which are clicked, keep the filled tt-badge.
+export const statusBadge = (status: TroubleTicketStatus) =>
+  html`<span class="tt-status tt-status--${safe(STATUS_SLUG[status])}"
     >${safe(status)}</span
   >`;
 
@@ -138,14 +169,31 @@ const renderActions = (ticket: TroubleTicketView): Html => {
     STATUS_SLUG.Resolved,
     'Emails the submitter what you did - unless you choose not to'
   );
+  // Progress that doesn't move the ticket on, so it is coloured by the
+  // status it stays in.
+  const postUpdate = action(
+    'post-update',
+    'Post update',
+    STATUS_SLUG[ticket.status],
+    'Emails the submitter your update, without changing the status'
+  );
+  // Handing the ticket to somebody else: super-users only, for now.
+  const assignTo = ticket.canAssignOthers
+    ? action(
+        'assign-to',
+        'Assign to…',
+        STATUS_SLUG['In Progress'],
+        'Emails the submitter and the member you choose'
+      )
+    : html``;
   switch (ticket.status) {
     case 'Todo':
       return html`<div class="tt-actions">
-        ${assign('Mark In Progress')} ${resolve}
+        ${assign('Mark In Progress')} ${assignTo} ${resolve}
       </div>`;
     case 'In Progress':
       return html`<div class="tt-actions">
-        ${resolve}
+        ${postUpdate} ${resolve}
         ${action(
           'needs-help',
           'Needs Help',
@@ -158,12 +206,12 @@ const renderActions = (ticket: TroubleTicketView): Html => {
           STATUS_SLUG.Parked,
           'Emails the submitter why it is parked'
         )}
-        ${ticket.assignedToMe ? html`` : assign('Assign to me')}
+        ${ticket.assignedToMe ? html`` : assign('Assign to me')} ${assignTo}
       </div>`;
     case 'Needs Help':
     case 'Parked':
       return html`<div class="tt-actions">
-        ${assign('Mark In Progress')} ${resolve}
+        ${assign('Mark In Progress')} ${postUpdate} ${assignTo} ${resolve}
       </div>`;
     case 'Resolved':
       return html``;
@@ -195,7 +243,7 @@ const renderChangeLog = (entries: ReadonlyArray<ChangeLogEntry>) => {
     return html``;
   }
   return html`
-    <details class="tt-changelog">
+    <details class="tt-changelog" open>
       <summary>Change log (${safe(entries.length.toString())})</summary>
       <ol class="tt-changelog__list">
         ${joinHtml(
@@ -263,7 +311,7 @@ export const ticketCard = (
     data-scopes="${safe(scopes)}"
   >
     <div class="tt-card__header">
-      ${statusBadge(ticket.status)}
+      ${statusBadge(ticket.status)} ${managementOnlyMarker(ticket)}
       <h3>
         ${linkTitle
           ? html`<a href="/trouble-tickets/view/${safe(encodeURIComponent(ticket.id))}"

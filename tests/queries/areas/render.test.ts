@@ -51,7 +51,7 @@ const area = {
       memberNumber: 123,
       primaryEmailAddress: ownerEmail,
       name: O.some('Area Owner'),
-      agreementSigned: O.some(signedAt),
+      agreement: {state: 'signed', termEnds: signedAt},
       verdict: O.some({isActiveOwner: true, reasons: []}),
       trainingsByQuarter: [
         {label: html`Q4 2025`, count: 0},
@@ -74,6 +74,18 @@ const normalizedText = (page: HTMLElement): string =>
   page.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
 describe('areas render', () => {
+  it('says nothing about purchasing areas, which live on the manage page', () => {
+    const page = renderPage({
+      areas: [area],
+      canManageAreas: true,
+      canSeeOwnerPrivateDetails: true,
+      canSeeTrainings: true,
+    });
+
+    expect(page.textContent).not.toContain('Purchasing area');
+    expect(page.querySelector('a[href^="/purchasing-areas/"]')).toBeNull();
+  });
+
   it('shows normal members equipment and only public owner details', () => {
     const page = renderPage({
       areas: [area],

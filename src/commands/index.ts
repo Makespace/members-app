@@ -10,6 +10,10 @@ import {trainingQuiz} from './training-quiz';
 import {troubleTickets} from './trouble-tickets';
 import {notifications} from './notifications';
 import {mailbox} from './mailbox';
+import {purchasingArea} from './purchasing-area';
+import {purchaseRequest} from './purchase-request';
+import {einkDisplays} from './eink-displays';
+import {trainingSessions} from './training-sessions';
 
 import {notificationPreferences} from './notification-preferences';
 
@@ -29,6 +33,10 @@ type Commands = {
   troubleTickets: typeof troubleTickets;
   notifications: typeof notifications;
   mailbox: typeof mailbox;
+  purchasingArea: typeof purchasingArea;
+  purchaseRequest: typeof purchaseRequest;
+  einkDisplays: typeof einkDisplays;
+  trainingSessions: typeof trainingSessions;
 };
 
 export const commands: Commands = {
@@ -44,6 +52,10 @@ export const commands: Commands = {
   troubleTickets,
   notifications,
   mailbox,
+  purchasingArea,
+  purchaseRequest,
+  einkDisplays,
+  trainingSessions,
 };
 
 export const sendEmailCommands = {

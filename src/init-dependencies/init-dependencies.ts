@@ -1,4 +1,5 @@
 import {Config} from '../configuration';
+import {receiptFileStore} from '../purchasing/receipt-files';
 import {Dependencies} from '../dependencies';
 import {createRateLimiter} from './rate-limit-sending-of-emails';
 import {sendEmail} from './send-email';
@@ -106,6 +107,7 @@ export const initDependencies = (
     lastQuizSync: lastSync(extDB),
     getSheetData: getSheetData(extDB),
     getSheetDataByMemberNumber: getSheetDataByMemberNumber(extDB),
+    receiptFiles: receiptFileStore(eventDB),
     // getPassedQuizResults: getPassedQuizResults(dbClient),
     // getFailedQuizResults: getFailedQuizResults(dbClient),
   };

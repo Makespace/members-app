@@ -4,7 +4,7 @@ import {
   failureWithStatus,
   FailureWithStatus,
 } from '../../types/failure-with-status';
-import {ViewModel, TroubleTicketView, ChangeLogEntry} from './view-model';
+import {ViewModel, ChangeLogEntry, BoardTicketView} from './view-model';
 import {User, Actor} from '../../types';
 import {pipe} from 'fp-ts/lib/function';
 import {StatusCodes} from 'http-status-codes';
@@ -12,19 +12,17 @@ import {SharedReadModel} from '../../read-models/shared-state';
 import {TroubleTicketChangeRow} from '../../read-models/shared-state/trouble-tickets/get';
 import {Dependencies} from '../../dependencies';
 import {EquipmentCategory} from '../../types/equipment-category';
-import {
-  TroubleTicket,
-  TroubleTicketStatus,
-} from '../../types/trouble-ticket';
+import {TroubleTicket, TroubleTicketStatus} from '../../types/trouble-ticket';
 import {
   Member,
   MinimalEquipment,
   allMemberNumbers,
 } from '../../read-models/shared-state/return-types';
 import {resolveFocus} from './focus';
-import {ticketsVisibleTo} from './management-tickets';
+import {isManagementArea, ticketsVisibleTo} from './management-tickets';
+import {StatusFilter} from './status-slug';
 
-// Cards per page. The board serves the viewer's own areas by default, but a
+// Rows per page. The board serves the viewer's own areas by default, but a
 // super-user's "show all" can span the whole backlog - keep the DOM bounded.
 export const PAGE_SIZE = 100;
 
@@ -48,6 +46,8 @@ const actorName = (actor: Actor, rm: SharedReadModel): string => {
       return 'An administrator';
     case 'system':
       return 'The system';
+    case 'public':
+      return "Somebody who wasn't logged in";
   }
 };
 
@@ -66,12 +66,24 @@ export const buildChangeLog = (
     switch (row.eventType) {
       case 'TroubleTicketAssigned': {
         const movedToInProgress =
-          status === 'Todo' ||
-          status === 'Needs Help' ||
-          status === 'Parked';
+          status === 'Todo' || status === 'Needs Help' || status === 'Parked';
         if (movedToInProgress) {
           status = 'In Progress';
         }
+        // Handed on by somebody else, the entry names who it went to.
+        const assignee =
+          row.details.assignee !== undefined &&
+          !(
+            row.actor.tag === 'user' &&
+            String(row.actor.user.memberNumber) === row.details.assignee
+          )
+            ? pipe(
+                rm.members.getByMemberNumber(Number(row.details.assignee)),
+                O.chain(member => member.name),
+                O.getOrElse(() => `Member ${row.details.assignee}`)
+              )
+            : null;
+        const who = assignee === null ? 'themselves' : assignee;
         entries.push({
           status,
           at,
@@ -79,8 +91,8 @@ export const buildChangeLog = (
           emailedTo: row.emailedTo,
           quiet: row.details.quiet === 'true',
           summary: movedToInProgress
-            ? 'assigned themselves and set the ticket to In Progress'
-            : 'assigned themselves to this ticket',
+            ? `assigned ${who} and set the ticket to In Progress`
+            : `assigned ${who} to this ticket`,
           details: row.details.comment
             ? [{label: 'Comment', value: row.details.comment}]
             : [],
@@ -143,6 +155,17 @@ export const buildChangeLog = (
           ],
         });
         break;
+      case 'TroubleTicketUpdatePosted':
+        entries.push({
+          status,
+          at,
+          actor,
+          emailedTo: row.emailedTo,
+          quiet: row.details.quiet === 'true',
+          summary: 'posted an update',
+          details: [{label: 'Update', value: row.details.update ?? ''}],
+        });
+        break;
       case 'TroubleTicketEquipmentSet':
         entries.push({
           status,
@@ -153,6 +176,17 @@ export const buildChangeLog = (
           summary: row.details.equipmentId
             ? 'changed the equipment for this ticket'
             : 'removed the equipment from this ticket',
+          details: [],
+        });
+        break;
+      case 'TroubleTicketClaimed':
+        entries.push({
+          status,
+          at,
+          actor,
+          emailedTo: row.emailedTo,
+          quiet: row.details.quiet === 'true',
+          summary: 'added this report to their account',
           details: [],
         });
         break;
@@ -184,13 +218,15 @@ type TicketScope = {
   inMyOwnerArea: boolean;
   assignedToMe: boolean;
   onMyTrainerMachine: boolean;
+  managementOnly: boolean;
 };
 
 export const toScope =
   (
     equipmentById: ReadonlyMap<string, MinimalEquipment>,
     areaNameById: ReadonlyMap<string, string>,
-    viewer: Member
+    viewer: Member,
+    managementTeamAreaId: string
   ) =>
   (ticket: TroubleTicket): TicketScope => {
     const equipment = ticket.equipmentId
@@ -224,13 +260,14 @@ export const toScope =
       onMyTrainerMachine:
         ticket.equipmentId !== null &&
         viewer.trainerFor.some(t => t.equipment_id === ticket.equipmentId),
+      managementOnly: isManagementArea(areaId ?? null, managementTeamAreaId),
     };
   };
 
-// The full card view, built only for tickets on the visible page.
+// The full ticket view, built only for tickets on the visible page.
 export const toView =
   (rm: SharedReadModel, viewer: Member) =>
-  (scope: TicketScope): Omit<TroubleTicketView, 'changeLog'> => {
+  (scope: TicketScope): BoardTicketView => {
     const {
       ticket,
       equipmentName,
@@ -239,6 +276,7 @@ export const toView =
       inMyOwnerArea,
       assignedToMe,
       onMyTrainerMachine,
+      managementOnly,
     } = scope;
     return {
       id: ticket.id,
@@ -247,6 +285,7 @@ export const toView =
       submittedAt: ticket.submittedAt,
       submittedName: ticket.submittedName,
       submittedMemberNumber: ticket.submittedMemberNumber,
+      providedMemberNumber: ticket.providedMemberNumber,
       submittedEmail: ticket.submittedEmail,
       mailboxConversationId: ticket.mailboxConversationId,
       equipmentName,
@@ -267,6 +306,9 @@ export const toView =
       assignedToMe,
       inMyOwnerArea,
       onMyTrainerMachine,
+      managementOnly,
+      // Handing a ticket to somebody else is for super-users, for now.
+      canAssignOthers: viewer.isSuperUser,
       // All owners are maintainers: any owner of the equipment's area may work
       // the ticket (trainers are a subset of area owners).
       canChangeStatus: viewer.isSuperUser || inMyOwnerArea,
@@ -334,7 +376,7 @@ export const constructViewModel =
       page: number;
       // Filters applied before paging, so the page is a page of the filtered
       // set rather than a filtered page.
-      status: O.Option<TroubleTicketStatus>;
+      status: O.Option<StatusFilter>;
       only: O.Option<(typeof SCOPE_KEYS)[number]>;
       // One machine or one area, when the board was opened from it. The
       // counts and the filters then describe that thing rather than the
@@ -383,7 +425,14 @@ export const constructViewModel =
           rm,
           deps.conf.MANAGEMENT_TEAM_AREA_ID,
           loggedInMember
-        ).map(toScope(equipmentById, areaNameById, loggedInMember));
+        ).map(
+          toScope(
+            equipmentById,
+            areaNameById,
+            loggedInMember,
+            deps.conf.MANAGEMENT_TEAM_AREA_ID
+          )
+        );
         // Default to the viewer's own areas; a viewer who owns none (e.g. a
         // super-user who isn't an owner) would see an empty page, so they get
         // everything. ?show=all is the explicit escape hatch for owners.
@@ -423,6 +472,9 @@ export const constructViewModel =
           (scope, status) => scope.ticket.status === status
         );
         const scopeCounts = countBy(scoped, SCOPE_KEYS, matchesScope);
+        const openCount = scoped.filter(
+          scope => scope.ticket.status !== 'Resolved'
+        ).length;
 
         const filtered = scoped
           .filter(scope =>
@@ -430,7 +482,10 @@ export const constructViewModel =
               options.status,
               O.match(
                 () => true,
-                status => scope.ticket.status === status
+                status =>
+                  status === 'Open'
+                    ? scope.ticket.status !== 'Resolved'
+                    : scope.ticket.status === status
               )
             )
           )
@@ -455,27 +510,14 @@ export const constructViewModel =
           (page - 1) * PAGE_SIZE,
           page * PAGE_SIZE
         );
-        // Full card views (member-name lookups) and change logs only for the
-        // cards actually shown.
-        const pageTickets = pageScopes.map(toView(rm, loggedInMember));
-        const changeRows = rm.troubleTickets.getChangeLog(
-          pageTickets.map(ticket => ticket.id)
-        );
-        const rowsByTicket = new Map<string, TroubleTicketChangeRow[]>();
-        for (const row of changeRows) {
-          const bucket = rowsByTicket.get(row.ticketId) ?? [];
-          bucket.push(row);
-          rowsByTicket.set(row.ticketId, bucket);
-        }
+        // Full views (member-name lookups) only for the rows actually shown.
         return {
           focus,
-          tickets: pageTickets.map(ticket => ({
-            ...ticket,
-            changeLog: buildChangeLog(rowsByTicket.get(ticket.id) ?? [], rm),
-          })),
+          tickets: pageScopes.map(toView(rm, loggedInMember)),
           scopedToMine,
           totalInScope: sorted.length,
           statusCounts,
+          openCount,
           scopeCounts,
           activeStatus: options.status,
           activeScope: options.only,

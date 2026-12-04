@@ -1,13 +1,20 @@
 export {areas} from './areas';
 export {manageArea} from './manage-area';
+export {purchasingAreas} from './purchasing-areas';
+export {purchasingArea} from './purchasing-area';
+export {purchaseRequest} from './purchase-request';
+export {purchaseRequests} from './purchase-requests';
 export {admin} from './admin';
 export {db} from './db';
 export {humans} from './humans';
 export {roadmap} from './roadmap';
+export {ownerAgreement} from './owner-agreement';
 export {about} from './about';
 export {superUsers} from './super-users';
 export {equipment} from './equipment';
 export {equipmentTraining} from './equipment-training';
+export {equipmentTrainings} from './equipment-trainings';
+export {upcomingTrainings} from './upcoming-trainings';
 export {
   equipmentTrainedUsers,
   equipmentQuizResults,
@@ -21,6 +28,7 @@ export {memberBilling} from './member-billing';
 export {outstandingInvoices} from './outstanding-invoices';
 export {accessAudit} from './access-audit';
 export {equipmentLinks} from './equipment-links';
+export {einkDisplays} from './eink-displays';
 export {notificationSettings} from './notification-settings';
 export {log} from './log';
 export {trainingEventLog} from './training-event-log';

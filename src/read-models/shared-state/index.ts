@@ -22,6 +22,10 @@ import {
   MemberCoreInfo,
   MinimalArea,
   MinimalEquipment,
+  PurchaseRequest,
+  PurchasingAllowance,
+  PurchasingArea,
+  PurchasingAreaSummary,
 } from './return-types';
 
 import {Client} from '@libsql/client';
@@ -93,6 +97,43 @@ import { setupEventStateTable } from './setup-event-state-table';
 import { getCurrentEventIndex } from './get-current-event-index';
 import { Int } from 'io-ts';
 import { reset } from './reset';
+import {
+  getAllAreaAssignments,
+  getAllPurchasingAreas,
+  getPurchaseRequest,
+  getAllPurchaseRequests,
+  purchasingAreaHasHistory,
+  getPurchasingAllowances,
+  hasNotifiedForPurchaseEvent,
+  notifiedAboutRequest,
+  getPurchaseRequests,
+  getPurchasingArea,
+  getPurchasingAreaForArea,
+  getPurchasingAreasForPurchaser,
+} from './purchasing/get';
+import {
+  EinkDisplayAssignment,
+  getAllEinkDisplayAssignments,
+  getEinkDisplayAssignment,
+} from './eink-displays/get';
+import {
+  getAllTrainingSessionsForEquipment,
+  getMemberNumbersWhoHaveArrangedTraining,
+  getTrainingSession,
+  getUpcomingTrainingSessionsForEquipment,
+  hasNotifiedForTrainingSessionEvent,
+  getAllUpcomingTrainingSessions,
+  TrainingSession,
+} from './training-sessions/get';
+import {
+  getTrainingRequirements,
+  TrainingRequirements,
+} from './training-requirements/get';
+import {
+  getTrainingInterestForEquipment,
+  getTrainingInterestOf,
+  TrainingInterest,
+} from './training-interest/get';
 
 export type SharedReadModel = {
   db: BetterSQLite3Database;
@@ -202,6 +243,53 @@ export type SharedReadModel = {
   mailbox: {
     // Gmail message ids of every archived conversation's messages, and why.
     archivedMessages: () => ReadonlyMap<string, MailboxArchiveReason>;
+  };
+  // Purchasing areas (budget-holding groups of areas) and purchase requests.
+  // Budget figures are for the calendar year containing `now`.
+  purchasing: {
+    get: (id: UUID, now: Date) => O.Option<PurchasingArea>;
+    getAll: (now: Date) => ReadonlyArray<PurchasingArea>;
+    getForPurchaser: (
+      userId: UserId,
+      now: Date
+    ) => ReadonlyArray<PurchasingArea>;
+    getForArea: (areaId: UUID) => O.Option<PurchasingAreaSummary>;
+    getAllAreaAssignments: () => ReadonlyArray<
+      {areaId: UUID} & PurchasingAreaSummary
+    >;
+    getRequests: (
+      purchasingAreaId: UUID,
+      budgetYear: number
+    ) => ReadonlyArray<PurchaseRequest>;
+    getRequest: (id: UUID) => O.Option<PurchaseRequest>;
+    getAllRequests: () => ReadonlyArray<PurchaseRequest>;
+    hasHistory: (purchasingAreaId: UUID) => boolean;
+    // The yearly allowance per Area, each from a budget year, oldest first.
+    allowances: () => ReadonlyArray<PurchasingAllowance>;
+    hasNotifiedForEvent: (eventIndex: number) => boolean;
+    notifiedAbout: (requestId: UUID) => ReadonlyArray<number>;
+  };
+  einkDisplays: {
+    get: (displayNumber: number) => O.Option<UUID>;
+    getAll: () => ReadonlyArray<EinkDisplayAssignment>;
+  };
+  trainingSessions: {
+    get: (sessionId: UUID) => O.Option<TrainingSession>;
+    upcomingForEquipment: (
+      equipmentId: UUID,
+      now: Date
+    ) => ReadonlyArray<TrainingSession>;
+    memberNumbersWhoHaveArranged: (equipmentId: UUID) => ReadonlyArray<number>;
+    allForEquipment: (equipmentId: UUID) => ReadonlyArray<TrainingSession>;
+    hasNotifiedForEvent: (eventIndex: number) => boolean;
+    allUpcoming: (now: Date) => ReadonlyArray<TrainingSession>;
+  };
+  trainingRequirements: {
+    get: (equipmentId: UUID) => TrainingRequirements;
+  };
+  trainingInterest: {
+    forEquipment: (equipmentId: UUID) => ReadonlyArray<TrainingInterest>;
+    of: (equipmentId: UUID, memberNumber: number) => O.Option<TrainingInterest>;
   };
 };
 
@@ -314,6 +402,41 @@ export const initSharedReadModel = (
     },
     mailbox: {
       archivedMessages: getArchivedMailboxMessages(readModelDb),
+    },
+    purchasing: {
+      get: getPurchasingArea(readModelDb),
+      getAll: getAllPurchasingAreas(readModelDb),
+      getForPurchaser: getPurchasingAreasForPurchaser(readModelDb),
+      getForArea: getPurchasingAreaForArea(readModelDb),
+      getAllAreaAssignments: () => getAllAreaAssignments(readModelDb),
+      getRequests: getPurchaseRequests(readModelDb),
+      getRequest: getPurchaseRequest(readModelDb),
+      getAllRequests: getAllPurchaseRequests(readModelDb),
+      hasHistory: purchasingAreaHasHistory(readModelDb),
+      allowances: getPurchasingAllowances(readModelDb),
+      hasNotifiedForEvent: hasNotifiedForPurchaseEvent(readModelDb),
+      notifiedAbout: notifiedAboutRequest(readModelDb),
+    },
+    einkDisplays: {
+      get: getEinkDisplayAssignment(readModelDb),
+      getAll: getAllEinkDisplayAssignments(readModelDb),
+    },
+    trainingSessions: {
+      get: getTrainingSession(readModelDb),
+      upcomingForEquipment:
+        getUpcomingTrainingSessionsForEquipment(readModelDb),
+      memberNumbersWhoHaveArranged:
+        getMemberNumbersWhoHaveArrangedTraining(readModelDb),
+      allForEquipment: getAllTrainingSessionsForEquipment(readModelDb),
+      hasNotifiedForEvent: hasNotifiedForTrainingSessionEvent(readModelDb),
+      allUpcoming: getAllUpcomingTrainingSessions(readModelDb),
+    },
+    trainingRequirements: {
+      get: getTrainingRequirements(readModelDb),
+    },
+    trainingInterest: {
+      forEquipment: getTrainingInterestForEquipment(readModelDb),
+      of: getTrainingInterestOf(readModelDb),
     },
   };
 };

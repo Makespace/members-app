@@ -19,37 +19,44 @@ import {renderReasonChips} from '../../templates/recurly-reasons';
 import {renderMember} from '../../templates/member';
 import {renderTrainingSparkline} from '../../templates/training-sparkline';
 import {tooltip} from '../shared-render/tool-tip';
-import {displayDate, displayDateShort} from '../../templates/display-date';
+import {renderOwnerAgreementCell} from '../shared-render/owner-agreement';
 import * as O from 'fp-ts/Option';
 import {UUID} from 'io-ts-types';
-import {DateTime} from 'luxon';
 import { mailTo } from '../../templates/mailto';
 import {
   categoryDot,
   categoryLabel,
 } from '../../templates/equipment-category';
 import {EquipmentCategory} from '../../types/equipment-category';
+import {
+  superUserActions,
+  superUserButton,
+  superUserLink,
+} from '../../templates/super-user';
 
 
-const renderSignedAt = (owner: OwnerViewModel) => {
-  if (O.isSome(owner.agreementSigned)) {
-    const signedAt = DateTime.fromJSDate(owner.agreementSigned.value);
-    // Compact date in the cell; full timestamp on hover.
-    return html`<span title="${displayDate(signedAt)}"
-      >${displayDateShort(signedAt)}</span
-    >`;
-  }
-  return html`Not signed`;
-};
+const renderSignedAt = (owner: OwnerViewModel) =>
+  renderOwnerAgreementCell(owner.agreement);
 
+// Anyone who needs to sign, or sign again, can be sent the invite.
 const renderSignedAtForManager = (owner: OwnerViewModel) => {
-  if (O.isSome(owner.agreementSigned)) {
+  if (
+    owner.agreement.state === 'signed' ||
+    owner.agreement.state === 'renewal-due'
+  ) {
     return renderSignedAt(owner);
   }
   return html`
+    ${owner.agreement.state === 'unsigned' ? html`` : renderSignedAt(owner)}
     <form action="/send-email/owner-agreement-invite" method="post">
       <input type="hidden" name="recipient" value="${owner.memberNumber}" />
-      <button type="submit">Ask to sign</button>
+      <button
+        type="submit"
+        class="button--super-user"
+        title="Only super users can do this"
+      >
+        Ask to sign
+      </button>
     </form>
   `;
 };
@@ -57,14 +64,11 @@ const renderSignedAtForManager = (owner: OwnerViewModel) => {
 const renderRemoveOwner = (
   areaId: ViewModel['areas'][number]['id'],
   owner: ViewModel['areas'][number]['owners'][number]
-) => html`
-  <a
-    href="/areas/remove-owner?memberNumber=${owner.memberNumber}&areaId=${safe(
-      areaId
-    )}"
-    >Remove</a
-  >
-`;
+) =>
+  superUserLink(
+    `/areas/remove-owner?memberNumber=${owner.memberNumber}&areaId=${areaId}`,
+    html`Remove`
+  );
 
 // Sum of trainings delivered across the shown quarters - used to sort owners.
 const trainingsTotal = (owner: OwnerViewModel): number =>
@@ -352,14 +356,14 @@ const renderAreas = (viewModel: ViewModel) => {
   return pipe(viewModel.areas, RA.map(renderArea(viewModel)), joinHtml);
 };
 
-const addAreaCallToAction = html`
-  <a class="button" href="/areas/create">Add area of responsibility</a>
-`;
+const addAreaCallToAction = superUserActions(
+  superUserButton('/areas/create', html`Add area of responsibility`)
+);
 
 export const render = (viewModel: ViewModel) => html`
   <div class="stack-large">
     <h1>Areas</h1>
-    ${viewModel.canManageAreas ? html`<div>${addAreaCallToAction}</div>` : html``}
+    ${viewModel.canManageAreas ? addAreaCallToAction : html``}
     <section class="stack-large">${renderAreas(viewModel)}</section>
   </div>
 `;

@@ -12,6 +12,7 @@ import {queryToHandler, commandToHandlers, ping} from './http';
 import {formGet} from './http/form-get';
 import {bulkAddForm} from './commands/equipment/bulk-add-form';
 import {importFobsRoutes} from './paxton/import-fobs-routes';
+import {receiptRoutes} from './purchasing/receipt-routes';
 import {canSetNotificationPreferences} from './commands/notification-preferences/set';
 import {apiToHandlers} from './http/api-to-handlers';
 import {emailHandler} from './http/email-handler';
@@ -23,10 +24,11 @@ import {
 } from './trouble-tickets/backfill-timeline';
 import {constantTimeEqual} from './http/constant-time-equal';
 import {bulkQuietResolve} from './trouble-tickets/bulk-quiet-resolve';
-import {
-  equipmentTroubleTicketsImage,
-  troubleTicketsImageRoute,
-} from './eink/equipment-trouble-tickets-handler';
+import {publicRaiseRoutes} from './trouble-tickets/public-raise-routes';
+import {publicTrainingRoutes} from './training-sessions/public-training-routes';
+import {publicOwnersGuideRoutes} from './queries/owners-guide/public-route';
+import {publicReportGuard} from './trouble-tickets/public-report-guard';
+import {displayImage, displayImageRoute} from './eink/display-image-handler';
 import * as t from 'io-ts';
 import {v4} from 'uuid';
 import {StatusCodes} from 'http-status-codes';
@@ -53,6 +55,8 @@ export const initRoutes = (
     get('/raise-issue', (_req, res) => res.redirect('/about')),
     query('/humans', queries.humans),
     query('/roadmap', queries.roadmap),
+    query('/owner-agreement', queries.ownerAgreement),
+    // /owners-guide itself is public: see owners-guide/public-route.
     query('/event-log', queries.log),
     query('/event-log-order', queries.eventLogOrder),
     query('/event-log-order/:index', queries.eventLogOrder),
@@ -69,8 +73,15 @@ export const initRoutes = (
     query('/access-audit', queries.accessAudit),
     query('/areas', queries.areas),
     query('/community', queries.community),
+    // /training itself is public: see public-training-routes.
     query('/equipment-catalogue', queries.equipmentCatalogue),
     query('/equipment-links', queries.equipmentLinks),
+    query('/e-ink', queries.einkDisplays),
+    ...command('e-ink', 'assign', commands.einkDisplays.assign),
+    ...command('e-ink', 'unassign', commands.einkDisplays.unassign),
+    // For an e-ink display: it presents the display token, as it cannot log
+    // in.
+    get(displayImageRoute, displayImage(deps)),
     query('/notification-settings', queries.notificationSettings),
     ...command('areas', 'create', commands.area.create),
     ...command('areas', 'add-owner', commands.area.addOwner),
@@ -95,10 +106,110 @@ export const initRoutes = (
       'equipment-categories',
       commands.area.setEquipmentCategories
     ),
+    // Purchasing areas: budget-holding groups of areas. The commands go
+    // before the :id route, which would otherwise take "create" for an id.
+    query('/purchasing-areas', queries.purchasingAreas),
+    ...command('purchasing-areas', 'create', commands.purchasingArea.create),
+    ...command('purchasing-areas', 'rename', commands.purchasingArea.rename),
+    ...command(
+      'purchasing-areas',
+      'set-budget',
+      commands.purchasingArea.setBudget
+    ),
+    ...command(
+      'purchasing-areas',
+      'set-small-purchase-amount',
+      commands.purchasingArea.setSmallPurchaseAmount
+    ),
+    ...command(
+      'purchasing-areas',
+      'set-allowance',
+      commands.purchasingArea.setAllowance
+    ),
+    ...command(
+      'purchasing-areas',
+      'assign-area',
+      commands.purchasingArea.assignArea
+    ),
+    ...command(
+      'purchasing-areas',
+      'unassign-area',
+      commands.purchasingArea.unassignArea
+    ),
+    ...command(
+      'purchasing-areas',
+      'add-purchaser',
+      commands.purchasingArea.addPurchaser
+    ),
+    ...command(
+      'purchasing-areas',
+      'remove-purchaser',
+      commands.purchasingArea.removePurchaser
+    ),
+    ...command(
+      'purchasing-areas',
+      'set-year-budget',
+      commands.purchasingArea.setYearBudget
+    ),
+    ...command(
+      'purchasing-areas',
+      'set-extension',
+      commands.purchasingArea.setExtension
+    ),
+    ...command(
+      'purchasing-areas',
+      'remove-spend',
+      commands.purchasingArea.removeSpend
+    ),
+    ...command(
+      'purchasing-areas',
+      'activate',
+      commands.purchasingArea.activate
+    ),
+    ...command(
+      'purchasing-areas',
+      'deactivate',
+      commands.purchasingArea.deactivate
+    ),
+    ...command('purchasing-areas', 'remove', commands.purchasingArea.remove),
+    query('/purchasing-areas/:id', queries.purchasingArea),
+    ...command('purchase-requests', 'submit', commands.purchaseRequest.submit),
+    ...command('purchase-requests', 'approve', commands.purchaseRequest.approve),
+    ...command('purchase-requests', 'decline', commands.purchaseRequest.decline),
+    ...command(
+      'purchase-requests',
+      'mark-bought',
+      commands.purchaseRequest.markBought
+    ),
+    ...command(
+      'purchase-requests',
+      'mark-invoice-sent',
+      commands.purchaseRequest.markInvoiceSent
+    ),
+    // The receipt step: upload the receipt or invoice, or mark it sent.
+    get(
+      '/purchase-requests/send-receipt',
+      expressAsyncHandler(
+        formGet(deps, commands.purchaseRequest.markInvoiceSent)
+      )
+    ),
+    ...receiptRoutes(deps),
+    get('/purchase-request', (_req, res) =>
+      res.redirect('/purchase-requests/submit')
+    ),
+    query('/purchase-requests', queries.purchaseRequests),
+    // Under /view/ for the same reason as trouble tickets: a bare :id would
+    // swallow /purchase-requests/submit.
+    query('/purchase-requests/view/:id', queries.purchaseRequest),
     ...command('equipment', 'add', commands.equipment.add),
     ...command('equipment', 'rename', commands.equipment.rename),
     ...command('equipment', 'set-category', commands.equipment.setCategory),
     ...command('equipment', 'set-guide-url', commands.equipment.setGuideUrl),
+    ...command(
+      'equipment',
+      'set-training-requirements',
+      commands.equipment.setTrainingRequirements
+    ),
     ...command(
       'equipment',
       'set-risk-assessment-url',
@@ -320,6 +431,27 @@ export const initRoutes = (
       'mark-member-trained-by',
       commands.trainers.markMemberTrainedBy
     ),
+    ...command(
+      'equipment',
+      'arrange-training',
+      commands.trainers.arrangeTraining
+    ),
+    ...command(
+      'training-sessions',
+      'sign-up',
+      commands.trainingSessions.signUp
+    ),
+    ...command(
+      'training-sessions',
+      'cancel-place',
+      commands.trainingSessions.cancelPlace
+    ),
+    ...command('training-sessions', 'cancel', commands.trainingSessions.cancel),
+    ...command(
+      'training-sessions',
+      'express-interest',
+      commands.trainingSessions.expressInterest
+    ),
     post(
       '/api/training-quiz/backfill-timeline',
       expressAsyncHandler(async (req, res) => {
@@ -436,6 +568,7 @@ export const initRoutes = (
     ),
     get('/equipment', (_req, res) => res.redirect('/areas')),
     query('/equipment/:equipment/training', queries.equipmentTraining),
+    query('/equipment/:equipment/trainings', queries.equipmentTrainings),
     query(
       '/equipment/:equipment/trained-users',
       queries.equipmentTrainedUsers
@@ -445,9 +578,6 @@ export const initRoutes = (
       '/equipment/:equipment/failed-quizzes',
       queries.equipmentFailedQuizzes
     ),
-    // For an e-ink display on the machine: it presents the display token, as it
-    // cannot log in.
-    get(troubleTicketsImageRoute, equipmentTroubleTicketsImage(deps)),
     query('/equipment/:equipment', queries.equipment),
     query('/super-users', queries.superUsers),
     ...command('super-users', 'declare', commands.superUser.declare),
@@ -501,11 +631,11 @@ export const initRoutes = (
 
     // Temporary location for POC - may move under individual equipments eventually.
     query('/equipment-signs', queries.equipmentSigns),
-    query('/trouble-tickets', queries.troubleTicketsHome),
+    // /trouble-tickets itself is public: see public-raise-routes.
     query('/trouble-tickets/board', queries.troubleTickets),
     // Under /view/ because every ticket action registers its confirmation
     // page at /trouble-tickets/<verb>, and a bare :id here swallows all of
-    // them - raise, assign, resolve, park, needs-help.
+    // them - raise, assign, resolve, park, needs-help, post-update.
     query('/trouble-tickets/view/:id', queries.troubleTicket),
     // Site notification banners: admin management + member dismissal.
     query('/notifications', queries.notifications),
@@ -522,14 +652,30 @@ export const initRoutes = (
     // Trouble ticket write side. create/set-equipment/edit-title are API-only
     // (bearer token); the status actions have confirmation pages.
     ...api('trouble-tickets', 'create', commands.troubleTickets.create),
-    ...command('trouble-tickets', 'raise', commands.troubleTickets.raise),
+    // The form is public: see public-raise-routes. The API stays as it was.
+    ...publicRaiseRoutes(deps, publicReportGuard(conf)),
+    ...publicTrainingRoutes(deps),
+    ...publicOwnersGuideRoutes(deps),
+    ...api('trouble-tickets', 'raise', commands.troubleTickets.raise),
+    // The link in the confirmation of a report made without logging in.
+    ...command('trouble-tickets', 'claim', commands.troubleTickets.claim),
     ...command('trouble-tickets', 'assign', commands.troubleTickets.assign),
+    ...command(
+      'trouble-tickets',
+      'assign-to',
+      commands.troubleTickets.assignTo
+    ),
     ...command('trouble-tickets', 'resolve', commands.troubleTickets.resolve),
     ...command('trouble-tickets', 'park', commands.troubleTickets.park),
     ...command(
       'trouble-tickets',
       'needs-help',
       commands.troubleTickets.needsHelp
+    ),
+    ...command(
+      'trouble-tickets',
+      'post-update',
+      commands.troubleTickets.postUpdate
     ),
     ...api(
       'trouble-tickets',

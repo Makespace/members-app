@@ -1,9 +1,18 @@
 import * as t from 'io-ts';
+import {PurchaseTypeCodec} from './purchase-type';
 import * as tt from 'io-ts-types';
 import {EmailAddressCodec} from './email-address';
 import {Actor} from './actor';
 import {EquipmentCategoryCodec} from './equipment-category';
 import {MailboxArchiveReason} from './mailbox-archive-reason';
+import {
+  PurchaseApprovalCodec,
+  PurchaseRequestOutcomeCodec,
+} from './purchase-request-outcome';
+import {ReminderStage} from '../owner-agreement/reminder-stage';
+import {PurchaseCodec} from '../purchasing/purchases';
+import {ProposalCodec} from '../purchasing/proposal';
+import {RecordedSpendKindCodec} from './recorded-spend-kind';
 
 const defineEvent = <A extends string, T extends t.Props>(
   type: A,
@@ -173,6 +182,249 @@ const OwnerAdded = defineEvent('OwnerAdded', {
 const OwnerRemoved = defineEvent('OwnerRemoved', {
   areaId: tt.UUID,
   memberNumber: t.number,
+});
+
+// A purchasing area holds a yearly budget on behalf of one or more areas
+// (e.g. "Craft & Art" for the Craft Room and the Art Space). Money is in
+// whole pence throughout. The budget year is the calendar year.
+const PurchasingAreaCreated = defineEvent('PurchasingAreaCreated', {
+  id: tt.UUID,
+  name: t.string,
+  yearlyBudgetPence: t.number,
+  // Whether it takes purchase requests and counts its budget as live. New
+  // ones start inactive so they can be set up first; ones created before
+  // activation existed were already in use, so they count as active.
+  active: tt.withFallback(t.boolean, true),
+  // A single budget purchase of this much or more needs a proposal. New ones
+  // start at £500; ones created before it could be set per purchasing area
+  // keep the £1,000 that applied to every purchasing area until then.
+  smallPurchaseAmountPence: tt.withFallback(t.number, 100_000),
+});
+
+// A super user turns a purchasing area on or off. Only an active one takes
+// new purchase requests; requests already made carry on either way.
+const PurchasingAreaActivated = defineEvent('PurchasingAreaActivated', {
+  purchasingAreaId: tt.UUID,
+});
+
+const PurchasingAreaDeactivated = defineEvent('PurchasingAreaDeactivated', {
+  purchasingAreaId: tt.UUID,
+});
+
+// Only one with no purchase requests or recorded spending can be removed, so
+// nothing is left pointing at it. Its areas and purchasers go with it.
+const PurchasingAreaRemoved = defineEvent('PurchasingAreaRemoved', {
+  purchasingAreaId: tt.UUID,
+});
+
+const PurchasingAreaRenamed = defineEvent('PurchasingAreaRenamed', {
+  purchasingAreaId: tt.UUID,
+  name: t.string,
+});
+
+const PurchasingAreaBudgetSet = defineEvent('PurchasingAreaBudgetSet', {
+  purchasingAreaId: tt.UUID,
+  yearlyBudgetPence: t.number,
+});
+
+// A super user changes how much a single budget purchase can cost before it
+// needs a proposal; see PurchasingAreaCreated.
+const PurchasingAreaSmallPurchaseAmountSet = defineEvent(
+  'PurchasingAreaSmallPurchaseAmountSet',
+  {
+    purchasingAreaId: tt.UUID,
+    smallPurchaseAmountPence: t.number,
+  }
+);
+
+// No longer recorded: from November 2026 until the 2027 budget system, a
+// single repair of this much or more needed a super user's approval. Kept so
+// events already recorded still read.
+const PurchasingAreaSmallRepairsAmountSet = defineEvent(
+  'PurchasingAreaSmallRepairsAmountSet',
+  {
+    purchasingAreaId: tt.UUID,
+    smallRepairsAmountPence: t.number,
+  }
+);
+
+// A super user sets the yearly allowance every Area is allocated, from a
+// budget year onwards. A purchasing area's usual budget is its areas'
+// allowances added together; see the purchasing read model.
+const PurchasingAllowanceSet = defineEvent('PurchasingAllowanceSet', {
+  fromBudgetYear: t.number,
+  allowancePerAreaPence: t.number,
+});
+
+// An extension to a purchasing area's yearly allowance for one budget year,
+// added on top of its usual budget; 0 removes it. It replaces any budget set
+// for that year with PurchasingAreaYearBudgetSet.
+const PurchasingAreaExtensionSet = defineEvent('PurchasingAreaExtensionSet', {
+  purchasingAreaId: tt.UUID,
+  budgetYear: t.number,
+  extensionPence: t.number,
+});
+
+// A different budget for one calendar year only, e.g. an extension: the
+// usual budget (PurchasingAreaBudgetSet) applies again the year after.
+const PurchasingAreaYearBudgetSet = defineEvent(
+  'PurchasingAreaYearBudgetSet',
+  {
+    purchasingAreaId: tt.UUID,
+    budgetYear: t.number,
+    yearlyBudgetPence: t.number,
+  }
+);
+
+// Spending a super user records directly against a purchasing area's budget
+// for a year - e.g. what was spent before purchase requests were in the app -
+// alongside the spending from purchase requests.
+const PurchasingAreaSpendRecorded = defineEvent('PurchasingAreaSpendRecorded', {
+  id: tt.UUID,
+  purchasingAreaId: tt.UUID,
+  budgetYear: t.number,
+  amountPence: t.number,
+  description: t.string,
+  // Out of the yearly budget, or approved spending outside it. Recorded
+  // before approved spending existed means the budget.
+  kind: tt.withFallback(RecordedSpendKindCodec, 'budget'),
+});
+
+// Takes back spending recorded by mistake.
+const PurchasingAreaSpendRemoved = defineEvent('PurchasingAreaSpendRemoved', {
+  id: tt.UUID,
+});
+
+// An area belongs to at most one purchasing area at a time.
+const AreaAssignedToPurchasingArea = defineEvent(
+  'AreaAssignedToPurchasingArea',
+  {
+    purchasingAreaId: tt.UUID,
+    areaId: tt.UUID,
+  }
+);
+
+const AreaUnassignedFromPurchasingArea = defineEvent(
+  'AreaUnassignedFromPurchasingArea',
+  {
+    purchasingAreaId: tt.UUID,
+    areaId: tt.UUID,
+  }
+);
+
+// Purchasers may submit purchase requests for the purchasing area.
+const PurchaserAdded = defineEvent('PurchaserAdded', {
+  purchasingAreaId: tt.UUID,
+  memberNumber: t.number,
+});
+
+const PurchaserRemoved = defineEvent('PurchaserRemoved', {
+  purchasingAreaId: tt.UUID,
+  memberNumber: t.number,
+});
+
+// A purchaser asking to buy something. The outcome is computed by the server
+// (src/purchasing/classify-purchase.ts) from the itemised total - the sum of
+// the shop costs - at submission, and recorded here along with the budget
+// figures it was computed from, so the record says what the member was told
+// even if the budget or the rules change later. The itemised total is also
+// what counts against the budget.
+// There is no approval step yet; one would follow as further events about the
+// same request id.
+const PurchaseRequestSubmitted = defineEvent('PurchaseRequestSubmitted', {
+  id: tt.UUID,
+  purchasingAreaId: tt.UUID,
+  submittedByMemberNumber: t.number,
+  summary: t.string,
+  totalPence: t.number,
+  // Each shop with the items bought there and any delivery charge.
+  purchases: t.readonlyArray(PurchaseCodec),
+  justification: t.string,
+  isMemberPaidConsumable: t.boolean,
+  // Maintenance, improvements, non-recoverable or member-paid consumables; see
+  // src/types/purchase-type.ts. Requests sent before it was asked have none.
+  purchaseType: tt.withFallback(t.union([PurchaseTypeCodec, t.null]), null),
+  // Other areas it affects, whose owners need a chance to give their input.
+  affectedAreaIds: t.readonlyArray(tt.UUID),
+  // A moderate to high health and safety risk that will need mitigating.
+  healthAndSafetyRisk: t.boolean,
+  // The proposal, when the request needs one; see src/purchasing/proposal.ts.
+  proposal: t.union([ProposalCodec, t.null]),
+  outcome: PurchaseRequestOutcomeCodec,
+  // What approval it needs before going ahead; see PurchaseApprovalCodec.
+  approval: PurchaseApprovalCodec,
+  outcomeReason: t.string,
+  budgetYear: t.number,
+  yearlyBudgetPence: t.number,
+  spentThisYearPence: t.number,
+  // Bought by whoever sent it (a super user or the area's purchaser), e.g.
+  // with Capital on Tap, rather than waiting for approval. The purchases are
+  // empty then; totalPence is what it cost.
+  boughtDirectly: tt.withFallback(t.boolean, false),
+});
+
+// A super user approving a purchase request, so it can go ahead and counts
+// against its purchasing area's budget.
+const PurchaseRequestApproved = defineEvent('PurchaseRequestApproved', {
+  id: tt.UUID,
+  // What was agreed, e.g. at an owners' forum. Required for director
+  // approval; see src/commands/purchase-request/approve.ts.
+  note: tt.withFallback(t.union([t.string, t.null]), null),
+  // Approved by someone who has already bought it, e.g. with Capital on
+  // Tap: it goes straight to bought.
+  alsoBought: tt.withFallback(t.boolean, false),
+  // What it really cost, when bought and different from what was asked.
+  actualCostPence: tt.withFallback(t.union([t.number, t.null]), null),
+});
+
+// A bought purchase's receipt or invoice passed on to the accountant, by
+// hand or by email, so they can track the spending.
+const PurchaseRequestInvoiceSent = defineEvent('PurchaseRequestInvoiceSent', {
+  id: tt.UUID,
+});
+
+// Receipts or invoices (images or PDFs) uploaded for a bought purchase. The
+// files themselves are kept outside the event log (see
+// src/purchasing/receipt-files.ts); the sync worker emails them on to the
+// accountant, so uploading also counts as sending.
+const PurchaseRequestReceiptUploaded = defineEvent(
+  'PurchaseRequestReceiptUploaded',
+  {
+    id: tt.UUID,
+    files: t.readonlyArray(
+      t.strict({
+        fileId: tt.UUID,
+        filename: t.string,
+        mimeType: t.string,
+        sizeBytes: t.number,
+      })
+    ),
+  }
+);
+
+// An approved purchase request bought by a purchaser or super user.
+const PurchaseRequestBought = defineEvent('PurchaseRequestBought', {
+  id: tt.UUID,
+  // What it really cost, when different from what was asked.
+  actualCostPence: t.union([t.number, t.null]),
+});
+
+// Purchase request emails sent for one event (a request sent, approved or
+// declined), so they aren't sent twice and the outcome can go to everyone
+// who heard about the request. See src/sync-worker/notify_purchase_requests.ts.
+const PurchaseRequestNotificationSent = defineEvent(
+  'PurchaseRequestNotificationSent',
+  {
+    requestId: tt.UUID,
+    notifiedEventIndex: t.number,
+    recipientMemberNumbers: t.readonlyArray(t.number),
+  }
+);
+
+// A super user turning a purchase request down, saying why.
+const PurchaseRequestDeclined = defineEvent('PurchaseRequestDeclined', {
+  id: tt.UUID,
+  reason: t.string,
 });
 
 const SuperUserDeclared = defineEvent('SuperUserDeclared', {
@@ -394,6 +646,95 @@ const MailboxConversationUnarchived = defineEvent(
   }
 );
 
+// What a numbered e-ink display shows: a machine's open trouble tickets.
+// Displays are flashed once with /e-ink/<n>.png, so moving one to another
+// machine is this rather than a reflash. Assigning a display that already
+// shows something replaces it.
+const EinkDisplayAssigned = defineEvent('EinkDisplayAssigned', {
+  displayNumber: t.number,
+  equipmentId: tt.UUID,
+});
+
+// Back to showing "not set up".
+const EinkDisplayUnassigned = defineEvent('EinkDisplayUnassigned', {
+  displayNumber: t.number,
+});
+
+// A trainer putting an in-person training on the calendar for a machine.
+// The trainer is whoever scheduled it: sessions are not scheduled on somebody
+// else's behalf. Times are instants; the form reads them as UK local time.
+// attendees are members the trainer booked in when arranging it - someone
+// they arranged it with directly - and take up some of the spaces. The
+// description is the trainer's own markdown (see templates/markdown.ts).
+const TrainingSessionScheduled = defineEvent('TrainingSessionScheduled', {
+  sessionId: tt.UUID,
+  equipmentId: tt.UUID,
+  trainerMemberNumber: t.number,
+  startsAt: tt.DateFromISOString,
+  endsAt: tt.DateFromISOString,
+  spaces: t.number,
+  description: t.string,
+  attendees: t.array(t.number),
+  // How long before the start members stop being able to sign up. Sessions
+  // arranged before this was asked closed when they started.
+  signUpsCloseHoursBefore: tt.withFallback(t.number, 0),
+});
+
+// What a member needs before a machine's in-person training: whether its
+// online quiz must be passed first, and which other machines they must
+// already be trained on (the Trotec after the HPC). Replaces whatever was set
+// before; a machine with nothing set needs its quiz and nothing else.
+const EquipmentTrainingRequirementsSet = defineEvent(
+  'EquipmentTrainingRequirementsSet',
+  {
+    equipmentId: tt.UUID,
+    quizRequired: t.boolean,
+    prerequisiteEquipmentIds: t.readonlyArray(tt.UUID),
+  }
+);
+
+// A member telling a machine's trainers they would like to be trained on it.
+// Said again whenever they like, so the latest time shows whether the wish is
+// still current.
+const TrainingInterestExpressed = defineEvent('TrainingInterestExpressed', {
+  equipmentId: tt.UUID,
+  memberNumber: t.number,
+});
+
+// A member taking a place on a training session themselves.
+const TrainingSessionSignedUp = defineEvent('TrainingSessionSignedUp', {
+  sessionId: tt.UUID,
+  memberNumber: t.number,
+});
+
+// A member giving up their place, which opens it to somebody else.
+const TrainingSessionSignUpCancelled = defineEvent(
+  'TrainingSessionSignUpCancelled',
+  {
+    sessionId: tt.UUID,
+    memberNumber: t.number,
+  }
+);
+
+// The training is not happening. Whoever was booked on it is told, with the
+// reason when the trainer gave one.
+const TrainingSessionCancelled = defineEvent('TrainingSessionCancelled', {
+  sessionId: tt.UUID,
+  reason: t.string,
+});
+
+// Training session emails sent for one event (a sign-up, a cancelled place, a
+// cancelled session), so they aren't sent twice. See
+// src/sync-worker/notify_training_sessions.ts.
+const TrainingSessionNotificationSent = defineEvent(
+  'TrainingSessionNotificationSent',
+  {
+    sessionId: tt.UUID,
+    notifiedEventIndex: t.number,
+    recipientMemberNumbers: t.readonlyArray(t.number),
+  }
+);
+
 const MemberDetailsUpdated = defineEvent('MemberDetailsUpdated', {
   memberNumber: t.number,
   name: t.union([t.string, t.undefined]),
@@ -422,6 +763,42 @@ const MemberFobRemoved = defineEvent('MemberFobRemoved', {
 const OwnerAgreementSigned = defineEvent('OwnerAgreementSigned', {
   memberNumber: t.number,
   signedAt: tt.DateFromISOString,
+  // The key of the version signed (see owner-agreement/versions).
+  // Signatures from before versioning were all of the original agreement.
+  agreementVersion: tt.withFallback(t.string, '2024-original'),
+  // The responsibilities the owner said they're interested in taking on.
+  interestedIn: tt.withFallback(
+    t.strict({
+      equipment: t.readonlyArray(t.string),
+      area: t.readonlyArray(t.string),
+    }),
+    {equipment: [], area: []}
+  ),
+});
+
+// A reminder to re-sign the owner agreement has been emailed (dedup marker,
+// committed before sending - prefer a missed email over duplicates).
+const OwnerAgreementReminderSent = defineEvent('OwnerAgreementReminderSent', {
+  memberNumber: t.number,
+  // The end of the term being reminded about.
+  termEnds: tt.DateFromISOString,
+  stage: ReminderStage,
+});
+
+// The management team has been warned that Recurly is seeing an unusual number
+// of blocked payments (dedup marker, committed before sending). While the
+// count stays high, the next warning waits a full window after this one.
+const RecurlyActivityAlertSent = defineEvent('RecurlyActivityAlertSent', {
+  blockedCount: t.number,
+  threshold: t.number,
+  windowHours: t.number,
+});
+
+// The weekly summary of Recurly activity covering [periodStart, periodEnd) has
+// been emailed (dedup marker, committed before sending).
+const RecurlyActivitySummarySent = defineEvent('RecurlyActivitySummarySent', {
+  periodStart: tt.DateFromISOString,
+  periodEnd: tt.DateFromISOString,
 });
 
 const MemberTrainedOnEquipment = defineEvent('MemberTrainedOnEquipment', {
@@ -522,8 +899,10 @@ const TroubleTicketCreated = defineEvent('TroubleTicketCreated', {
   // the 'sheet' fallback on every stored event).
   // 'email': raised by a manager from the imported mailbox. The sender is
   // not a member reporting through the app, so no confirmation is sent.
+  // 'public': raised in the app by somebody who was not logged in. The
+  // confirmation goes to the address they gave, whoever it belongs to.
   source: tt.withFallback(
-    t.keyof({sheet: null, app: null, email: null}),
+    t.keyof({sheet: null, app: null, email: null, public: null}),
     'sheet'
   ),
   equipmentId: tt.withFallback(t.union([tt.UUID, t.null]), null),
@@ -537,6 +916,10 @@ const TroubleTicketCreated = defineEvent('TroubleTicketCreated', {
   // The mailbox conversation it was raised from, by that conversation's id;
   // '' when it was not.
   mailboxConversationId: tt.withFallback(t.string, ''),
+  // The member number typed on the public form. Kept apart from
+  // submittedMemberNumber, which is only set when the ticket is known to be
+  // that member's: a number is easy to type and proves nothing.
+  providedMemberNumber: tt.withFallback(t.union([t.number, t.null]), null),
 });
 
 // --- Trouble ticket status workflow ---
@@ -580,6 +963,14 @@ const TroubleTicketNeedsHelp = defineEvent('TroubleTicketNeedsHelp', {
   whyDidntWork: t.string,
 });
 
+// Progress on a ticket that doesn't change its status - "I've ordered a new
+// part", "the part is stuck in customs". A ticket can have any number. The
+// submitter is told, like any other change.
+const TroubleTicketUpdatePosted = defineEvent('TroubleTicketUpdatePosted', {
+  ticketId: tt.UUID,
+  update: t.string,
+});
+
 // An owner overrides which equipment a ticket relates to (null re-buckets to
 // Unassigned).
 const TroubleTicketEquipmentSet = defineEvent('TroubleTicketEquipmentSet', {
@@ -591,6 +982,13 @@ const TroubleTicketEquipmentSet = defineEvent('TroubleTicketEquipmentSet', {
 const TroubleTicketTitleEdited = defineEvent('TroubleTicketTitleEdited', {
   ticketId: tt.UUID,
   title: t.string,
+});
+
+// A member took a ticket raised without logging in onto their account, by
+// following the link that was emailed to the address on the ticket.
+const TroubleTicketClaimed = defineEvent('TroubleTicketClaimed', {
+  ticketId: tt.UUID,
+  memberNumber: t.number,
 });
 
 // Records that change-notification emails have been sent for a specific
@@ -632,6 +1030,30 @@ export const events = [
   AreaNameAliasRemoved,
   OwnerAdded,
   OwnerRemoved,
+  PurchasingAreaCreated,
+  PurchasingAreaActivated,
+  PurchasingAreaDeactivated,
+  PurchasingAreaRemoved,
+  PurchasingAreaRenamed,
+  PurchasingAreaBudgetSet,
+  PurchasingAreaSmallPurchaseAmountSet,
+  PurchasingAreaSmallRepairsAmountSet,
+  PurchasingAllowanceSet,
+  PurchasingAreaYearBudgetSet,
+  PurchasingAreaExtensionSet,
+  PurchasingAreaSpendRecorded,
+  PurchasingAreaSpendRemoved,
+  AreaAssignedToPurchasingArea,
+  AreaUnassignedFromPurchasingArea,
+  PurchaserAdded,
+  PurchaserRemoved,
+  PurchaseRequestSubmitted,
+  PurchaseRequestApproved,
+  PurchaseRequestDeclined,
+  PurchaseRequestBought,
+  PurchaseRequestInvoiceSent,
+  PurchaseRequestReceiptUploaded,
+  PurchaseRequestNotificationSent,
   SuperUserDeclared,
   SuperUserRevoked,
   TrainerAdded,
@@ -652,6 +1074,9 @@ export const events = [
   MemberFobRecorded,
   MemberFobRemoved,
   OwnerAgreementSigned,
+  OwnerAgreementReminderSent,
+  RecurlyActivityAlertSent,
+  RecurlyActivitySummarySent,
   MemberTrainedOnEquipment,
   MemberTrainedOnEquipmentBy,
   RevokeTrainedOnEquipment,
@@ -667,8 +1092,10 @@ export const events = [
   TroubleTicketResolved,
   TroubleTicketParked,
   TroubleTicketNeedsHelp,
+  TroubleTicketUpdatePosted,
   TroubleTicketEquipmentSet,
   TroubleTicketTitleEdited,
+  TroubleTicketClaimed,
   TroubleTicketNotificationSent,
   MemberNotificationPreferenceSet,
   MemberTicketDigestSent,
@@ -678,6 +1105,15 @@ export const events = [
   NotificationEmailSent,
   MailboxConversationArchived,
   MailboxConversationUnarchived,
+  EinkDisplayAssigned,
+  EinkDisplayUnassigned,
+  TrainingSessionScheduled,
+  TrainingSessionSignedUp,
+  TrainingSessionSignUpCancelled,
+  TrainingSessionCancelled,
+  TrainingSessionNotificationSent,
+  EquipmentTrainingRequirementsSet,
+  TrainingInterestExpressed,
 ];
 
 export const DomainEvent = t.union([
@@ -700,6 +1136,30 @@ export const DomainEvent = t.union([
   AreaNameAliasRemoved.codec,
   OwnerAdded.codec,
   OwnerRemoved.codec,
+  PurchasingAreaCreated.codec,
+  PurchasingAreaActivated.codec,
+  PurchasingAreaDeactivated.codec,
+  PurchasingAreaRemoved.codec,
+  PurchasingAreaRenamed.codec,
+  PurchasingAreaBudgetSet.codec,
+  PurchasingAreaSmallPurchaseAmountSet.codec,
+  PurchasingAreaSmallRepairsAmountSet.codec,
+  PurchasingAllowanceSet.codec,
+  PurchasingAreaYearBudgetSet.codec,
+  PurchasingAreaExtensionSet.codec,
+  PurchasingAreaSpendRecorded.codec,
+  PurchasingAreaSpendRemoved.codec,
+  AreaAssignedToPurchasingArea.codec,
+  AreaUnassignedFromPurchasingArea.codec,
+  PurchaserAdded.codec,
+  PurchaserRemoved.codec,
+  PurchaseRequestSubmitted.codec,
+  PurchaseRequestApproved.codec,
+  PurchaseRequestDeclined.codec,
+  PurchaseRequestBought.codec,
+  PurchaseRequestInvoiceSent.codec,
+  PurchaseRequestReceiptUploaded.codec,
+  PurchaseRequestNotificationSent.codec,
   SuperUserDeclared.codec,
   SuperUserRevoked.codec,
   TrainerAdded.codec,
@@ -720,6 +1180,9 @@ export const DomainEvent = t.union([
   MemberFobRecorded.codec,
   MemberFobRemoved.codec,
   OwnerAgreementSigned.codec,
+  OwnerAgreementReminderSent.codec,
+  RecurlyActivityAlertSent.codec,
+  RecurlyActivitySummarySent.codec,
   MemberTrainedOnEquipment.codec,
   MemberTrainedOnEquipmentBy.codec,
   RevokeTrainedOnEquipment.codec,
@@ -735,8 +1198,10 @@ export const DomainEvent = t.union([
   TroubleTicketResolved.codec,
   TroubleTicketParked.codec,
   TroubleTicketNeedsHelp.codec,
+  TroubleTicketUpdatePosted.codec,
   TroubleTicketEquipmentSet.codec,
   TroubleTicketTitleEdited.codec,
+  TroubleTicketClaimed.codec,
   TroubleTicketNotificationSent.codec,
   MemberNotificationPreferenceSet.codec,
   MemberTicketDigestSent.codec,
@@ -746,6 +1211,15 @@ export const DomainEvent = t.union([
   NotificationEmailSent.codec,
   MailboxConversationArchived.codec,
   MailboxConversationUnarchived.codec,
+  EinkDisplayAssigned.codec,
+  EinkDisplayUnassigned.codec,
+  TrainingSessionScheduled.codec,
+  TrainingSessionSignedUp.codec,
+  TrainingSessionSignUpCancelled.codec,
+  TrainingSessionCancelled.codec,
+  TrainingSessionNotificationSent.codec,
+  EquipmentTrainingRequirementsSet.codec,
+  TrainingInterestExpressed.codec,
 ]);
 
 export const StoredDomainEvent = t.intersection([

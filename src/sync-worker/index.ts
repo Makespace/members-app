@@ -6,6 +6,7 @@ import {notifyTroubleTicketChanges} from './notify_trouble_tickets';
 import {notifyDigests} from './notify_digests';
 import {notifyRoleChanges} from './notify_role_changes';
 import {notifySiteNotifications} from './notify_site_notifications';
+import {notifyOwnerAgreementRenewals} from './notify_owner_agreement_renewals';
 import {createGmailClientFactory, pullGmailData} from './gmail/pull_gmail_data';
 import {initDependencies} from './init-dependencies';
 import {GoogleHelpers} from './google/pull_sheet_data';
@@ -13,7 +14,13 @@ import {setTimeout} from 'node:timers/promises';
 import {SyncWorkerDependencies} from './dependencies';
 import {trainingSummaryEmail} from './training-summary/training_summary_email';
 import {checkGuideLinks} from './guide-links/check_guide_links';
+import {syncMeetupTrainings} from './meetup/sync_meetup_trainings';
+import {fetchUpcomingMeetupEvents} from './meetup/fetch-meetup-events';
 import { Duration } from 'luxon';
+import {notifyPurchaseRequests} from './notify_purchase_requests';
+import {notifyPurchaseReceipts} from './notify_purchase_receipts';
+import {notifyTrainingSessions} from './notify_training_sessions';
+import {notifyRecurlyActivity} from './notify_recurly_activity';
 
 const HEARTBEAT_INTERVAL_MS = 20 * 1000;
 const EQUIPMENT_SYNC_CHECK_INTERVAL_MS = 60 * 1000;
@@ -35,6 +42,13 @@ const RECURLY_SYNC_INTERVAL_MS = 20 * 60 * 1000;
 // first check happens shortly after a deploy, which is when links are most
 // likely to have just been recorded.
 const GUIDE_LINK_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const OWNER_AGREEMENT_REMINDER_INTERVAL_MS = 60 * 60 * 1000;
+// Matches the Recurly sync: checking more often would only re-read the same
+// cached payments.
+const RECURLY_ACTIVITY_CHECK_INTERVAL_MS = 20 * 60 * 1000;
+// Often enough that a training posted on Meetup shows up within the quarter
+// hour, and gently enough for an endpoint we borrow rather than pay for.
+const MEETUP_TRAINING_SYNC_INTERVAL_MS = 15 * 60 * 1000;
 
 async function syncExternDataPeriodically(
   deps: SyncWorkerDependencies,
@@ -52,9 +66,23 @@ async function syncExternDataPeriodically(
   );
   let lastTrainingSummaryEmailCheck = Date.now();
   let lastGuideLinkCheck = 0;
+  let lastOwnerAgreementReminder = 0;
+  let lastRecurlyActivityCheck = 0;
+  let lastMeetupTrainingSync = 0;
   while (true) {
     try {
       const now = Date.now();
+      if (now - lastMeetupTrainingSync > MEETUP_TRAINING_SYNC_INTERVAL_MS) {
+        // Contained, like the guide link check: Meetup being down must not
+        // skip the loop's pause and starve everything after it.
+        try {
+          await syncMeetupTrainings(deps, fetchUpcomingMeetupEvents);
+        } catch (err) {
+          deps.logger.error(err, 'Meetup training sync failed');
+        } finally {
+          lastMeetupTrainingSync = Date.now();
+        }
+      }
       const lastHeartbeatAgoMs = now - lastHeartbeat;
       const lastEquipmentSyncCheckAgoMs = now - lastEquipmentSyncCheck;
       const lastTroubleTicketCheckAgoMs = now - lastTroubleTicketCheck;
@@ -64,6 +92,8 @@ async function syncExternDataPeriodically(
       const lastTrainingSummaryEmailCheckAgoMs =
         now - lastTrainingSummaryEmailCheck;
       const lastGuideLinkCheckAgoMs = now - lastGuideLinkCheck;
+      const lastOwnerAgreementReminderAgoMs =
+        now - lastOwnerAgreementReminder;
 
       if (lastHeartbeatAgoMs > HEARTBEAT_INTERVAL_MS) {
         deps.logger.info(
@@ -139,6 +169,9 @@ async function syncExternDataPeriodically(
         // notifier rather than waiting for the hourly summary pass.
         await notifyRoleChanges(deps);
         await notifySiteNotifications(deps);
+        await notifyPurchaseRequests(deps);
+        await notifyPurchaseReceipts(deps);
+        await notifyTrainingSessions(deps);
         lastTroubleTicketNotify = Date.now();
       }
 
@@ -171,7 +204,33 @@ async function syncExternDataPeriodically(
         }
       }
 
+      if (
+        lastOwnerAgreementReminderAgoMs > OWNER_AGREEMENT_REMINDER_INTERVAL_MS
+      ) {
+        // Contained, like the guide link check: a failing reminder must not
+        // skip the loop's pause and starve everything after it.
+        try {
+          await notifyOwnerAgreementRenewals(deps);
+        } catch (err) {
+          deps.logger.error(err, 'Owner agreement reminders failed');
+        } finally {
+          lastOwnerAgreementReminder = Date.now();
+        }
+      }
+
       await deps.pullRecurlyData(Duration.fromMillis(RECURLY_SYNC_INTERVAL_MS));
+
+      if (Date.now() - lastRecurlyActivityCheck > RECURLY_ACTIVITY_CHECK_INTERVAL_MS) {
+        // Contained, like the guide link check: a failing check must not skip
+        // the loop's pause and starve everything after it.
+        try {
+          await notifyRecurlyActivity(deps);
+        } catch (err) {
+          deps.logger.error(err, 'Recurly activity check failed');
+        } finally {
+          lastRecurlyActivityCheck = Date.now();
+        }
+      }
 
       await setTimeout(1000);
     } catch (err) {

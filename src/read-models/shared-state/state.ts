@@ -1,4 +1,5 @@
 import {BuildColumns, SQL, sql} from 'drizzle-orm';
+import {PurchaseType} from '../../types/purchase-type';
 import {UUID} from 'io-ts-types';
 import {EmailAddress, GravatarHash, UserId} from '../../types';
 import {
@@ -6,8 +7,16 @@ import {
   TroubleTicketStatus,
 } from '../../types/trouble-ticket';
 import {MailboxArchiveReason} from '../../types/mailbox-archive-reason';
+import {
+  PurchaseApproval,
+  PurchaseRequestOutcome,
+} from '../../types/purchase-request-outcome';
+import {ReminderStage} from '../../owner-agreement/reminder-stage';
+import {InterestedIn} from '../../owner-agreement/agreement';
 import * as O from 'fp-ts/Option';
 import {blob, integer, SQLiteColumnBuilderBase, sqliteTable, SQLiteTableExtraConfig, text, uniqueIndex} from 'drizzle-orm/sqlite-core';
+import {RecordedSpendKind} from '../../types/recorded-spend-kind';
+import {PurchaseRequestStatus} from '../../types/purchase-request-status';
 
 export const createTables: SQL[] = [];
 export const truncateTables: SQL[] = [];
@@ -34,6 +43,10 @@ export const membersTable = defineTable(
     isSuperUser INTEGER,
     superUserSince INTEGER,
     agreementSigned INTEGER,
+    agreementVersion TEXT,
+    agreementTermEnds INTEGER,
+    agreementInterestedIn BLOB,
+    agreementReminderSent TEXT,
     joined INTEGER
   );`,
   'members' as const,
@@ -49,7 +62,16 @@ export const membersTable = defineTable(
       .$type<O.Option<string>>(),
     isSuperUser: integer('isSuperUser', {mode: 'boolean'}).notNull(),
     superUserSince: integer('superUserSince', {mode: 'timestamp_ms'}),
+    // The latest owner agreement signed: when, which version, the end of its
+    // term (if that version has one), the responsibilities picked, and the
+    // most urgent renewal reminder sent for that term.
     agreementSigned: integer('agreementSigned', {mode: 'timestamp_ms'}),
+    agreementVersion: text('agreementVersion'),
+    agreementTermEnds: integer('agreementTermEnds', {mode: 'timestamp_ms'}),
+    agreementInterestedIn: blob('agreementInterestedIn', {
+      mode: 'json',
+    }).$type<InterestedIn>(),
+    agreementReminderSent: text('agreementReminderSent').$type<ReminderStage>(),
     joined: integer('joined', {mode: 'timestamp_ms'}).notNull(),
   }
 );
@@ -394,6 +416,246 @@ export const ownersTable = defineTable(
   }
 );
 
+// Budget-holding groups of areas; see PurchasingAreaCreated. Money in pence.
+export const purchasingAreasTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS purchasingAreas (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      yearlyBudgetPence INTEGER NOT NULL,
+      smallPurchaseAmountPence INTEGER NOT NULL,
+      active INTEGER NOT NULL,
+      createdAt INTEGER NOT NULL
+    )
+  `,
+  'purchasingAreas' as const,
+  {
+    id: text('id').notNull().primaryKey().$type<UUID>(),
+    name: text('name').notNull(),
+    yearlyBudgetPence: integer('yearlyBudgetPence').notNull(),
+    smallPurchaseAmountPence: integer('smallPurchaseAmountPence').notNull(),
+    active: integer('active', {mode: 'boolean'}).notNull(),
+    createdAt: integer('createdAt', {mode: 'timestamp_ms'}).notNull(),
+  }
+);
+
+// A purchasing area's budget for one calendar year, where it differs from
+// the usual one; see PurchasingAreaYearBudgetSet.
+export const purchasingAreaYearBudgetsTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS purchasingAreaYearBudgets (
+      purchasingAreaId TEXT NOT NULL,
+      budgetYear INTEGER NOT NULL,
+      yearlyBudgetPence INTEGER NOT NULL,
+      PRIMARY KEY (purchasingAreaId, budgetYear)
+    )
+  `,
+  'purchasingAreaYearBudgets' as const,
+  {
+    purchasingAreaId: text('purchasingAreaId').notNull().$type<UUID>(),
+    budgetYear: integer('budgetYear').notNull(),
+    yearlyBudgetPence: integer('yearlyBudgetPence').notNull(),
+  }
+);
+
+// Extensions to a purchasing area's yearly allowance, by budget year; see
+// PurchasingAreaExtensionSet. A row is deleted when set to nothing.
+export const purchasingAreaExtensionsTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS purchasingAreaExtensions (
+      purchasingAreaId TEXT NOT NULL,
+      budgetYear INTEGER NOT NULL,
+      extensionPence INTEGER NOT NULL,
+      PRIMARY KEY (purchasingAreaId, budgetYear)
+    )
+  `,
+  'purchasingAreaExtensions' as const,
+  {
+    purchasingAreaId: text('purchasingAreaId').notNull().$type<UUID>(),
+    budgetYear: integer('budgetYear').notNull(),
+    extensionPence: integer('extensionPence').notNull(),
+  }
+);
+
+// The yearly allowance per Area, each from a budget year until the next.
+export const purchasingAllowancesTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS purchasingAllowances (
+      fromBudgetYear INTEGER PRIMARY KEY,
+      allowancePerAreaPence INTEGER NOT NULL
+    )
+  `,
+  'purchasingAllowances' as const,
+  {
+    fromBudgetYear: integer('fromBudgetYear').notNull().primaryKey(),
+    allowancePerAreaPence: integer('allowancePerAreaPence').notNull(),
+  }
+);
+
+// Spending recorded directly against a purchasing area for a year; see
+// PurchasingAreaSpendRecorded. Removed rows are deleted.
+export const purchasingAreaSpendTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS purchasingAreaSpend (
+      id TEXT PRIMARY KEY,
+      purchasingAreaId TEXT NOT NULL,
+      budgetYear INTEGER NOT NULL,
+      amountPence INTEGER NOT NULL,
+      description TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      recordedAt INTEGER NOT NULL
+    )
+  `,
+  'purchasingAreaSpend' as const,
+  {
+    id: text('id').notNull().primaryKey().$type<UUID>(),
+    purchasingAreaId: text('purchasingAreaId').notNull().$type<UUID>(),
+    budgetYear: integer('budgetYear').notNull(),
+    amountPence: integer('amountPence').notNull(),
+    description: text('description').notNull(),
+    kind: text('kind').notNull().$type<RecordedSpendKind>(),
+    recordedAt: integer('recordedAt', {mode: 'timestamp_ms'}).notNull(),
+  }
+);
+
+// Which purchasing area each area belongs to. Keyed on the area, as an area
+// belongs to at most one.
+export const purchasingAreaAreasTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS purchasingAreaAreas (
+      areaId TEXT PRIMARY KEY,
+      purchasingAreaId TEXT NOT NULL,
+      FOREIGN KEY(areaId) REFERENCES areas(id) ON DELETE CASCADE,
+      FOREIGN KEY(purchasingAreaId) REFERENCES purchasingAreas(id) ON DELETE CASCADE
+    )
+  `,
+  'purchasingAreaAreas' as const,
+  {
+    areaId: text('areaId')
+      .notNull()
+      .primaryKey()
+      .$type<UUID>()
+      .references(() => areasTable.id, {onDelete: 'cascade'}),
+    purchasingAreaId: text('purchasingAreaId')
+      .notNull()
+      .$type<UUID>()
+      .references(() => purchasingAreasTable.id, {onDelete: 'cascade'}),
+  }
+);
+
+// Members who may submit purchase requests for a purchasing area. By user id
+// rather than member number, like owners, so a rejoined member keeps it.
+export const purchasersTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS purchasers (
+      purchasingAreaId TEXT NOT NULL,
+      userId TEXT NOT NULL,
+      addedAt INTEGER NOT NULL,
+      PRIMARY KEY (purchasingAreaId, userId),
+      FOREIGN KEY (userId) REFERENCES members(userId) ON DELETE CASCADE,
+      FOREIGN KEY(purchasingAreaId) REFERENCES purchasingAreas(id) ON DELETE CASCADE
+    )
+  `,
+  'purchasers' as const,
+  {
+    purchasingAreaId: text('purchasingAreaId')
+      .notNull()
+      .$type<UUID>()
+      .references(() => purchasingAreasTable.id, {onDelete: 'cascade'}),
+    userId: text('userId')
+      .notNull()
+      .$type<UserId>()
+      .references(() => membersTable.userId, {onDelete: 'cascade'}),
+    addedAt: integer('addedAt', {mode: 'timestamp_ms'}).notNull(),
+  }
+);
+
+// Every purchase request as submitted, with the outcome the server computed.
+// budgetYear is the calendar year (Europe/London) it was submitted in.
+export const purchaseRequestsTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS purchaseRequests (
+      id TEXT PRIMARY KEY,
+      purchasingAreaId TEXT NOT NULL,
+      submittedByMemberNumber INTEGER NOT NULL,
+      submittedAt INTEGER NOT NULL,
+      budgetYear INTEGER NOT NULL,
+      summary TEXT NOT NULL,
+      totalPence INTEGER NOT NULL,
+      purchasesJson TEXT NOT NULL,
+      justification TEXT NOT NULL,
+      isMemberPaidConsumable INTEGER NOT NULL,
+      purchaseType TEXT,
+      affectedAreaIdsJson TEXT NOT NULL,
+      healthAndSafetyRisk INTEGER NOT NULL,
+      proposalJson TEXT,
+      status TEXT NOT NULL,
+      decidedAt INTEGER,
+      decidedByMemberNumber INTEGER,
+      declineReason TEXT,
+      approvalNote TEXT,
+      boughtAt INTEGER,
+      boughtByMemberNumber INTEGER,
+      actualCostPence INTEGER,
+      invoiceSentAt INTEGER,
+      invoiceSentByMemberNumber INTEGER,
+      receiptsJson TEXT NOT NULL DEFAULT '[]',
+      outcome TEXT NOT NULL,
+      approval TEXT NOT NULL,
+      outcomeReason TEXT NOT NULL,
+      yearlyBudgetPence INTEGER NOT NULL,
+      spentThisYearPence INTEGER NOT NULL
+    )
+  `,
+  'purchaseRequests' as const,
+  {
+    id: text('id').notNull().primaryKey().$type<UUID>(),
+    purchasingAreaId: text('purchasingAreaId').notNull().$type<UUID>(),
+    submittedByMemberNumber: integer('submittedByMemberNumber').notNull(),
+    submittedAt: integer('submittedAt', {mode: 'timestamp_ms'}).notNull(),
+    budgetYear: integer('budgetYear').notNull(),
+    summary: text('summary').notNull(),
+    totalPence: integer('totalPence').notNull(),
+    // The shops/websites and what is bought from each, as JSON.
+    purchasesJson: text('purchasesJson').notNull(),
+    justification: text('justification').notNull(),
+    isMemberPaidConsumable: integer('isMemberPaidConsumable', {
+      mode: 'boolean',
+    }).notNull(),
+    // Unknown for a request sent before it was asked, unless member-paid.
+    purchaseType: text('purchaseType').$type<PurchaseType>(),
+    affectedAreaIdsJson: text('affectedAreaIdsJson').notNull(),
+    healthAndSafetyRisk: integer('healthAndSafetyRisk', {
+      mode: 'boolean',
+    }).notNull(),
+    // The proposal as JSON, when the request needs one.
+    proposalJson: text('proposalJson'),
+    // Awaiting approval until a super user approves or declines it.
+    status: text('status').notNull().$type<PurchaseRequestStatus>(),
+    decidedAt: integer('decidedAt', {mode: 'timestamp_ms'}),
+    decidedByMemberNumber: integer('decidedByMemberNumber'),
+    declineReason: text('declineReason'),
+    approvalNote: text('approvalNote'),
+    // Once bought after being approved: when, by whom and, if different,
+    // what it really cost.
+    boughtAt: integer('boughtAt', {mode: 'timestamp_ms'}),
+    boughtByMemberNumber: integer('boughtByMemberNumber'),
+    actualCostPence: integer('actualCostPence'),
+    // Once bought, its receipt or invoice passed on to the accountant (by
+    // uploading it, or by hand or email): first when, by whom.
+    invoiceSentAt: integer('invoiceSentAt', {mode: 'timestamp_ms'}),
+    invoiceSentByMemberNumber: integer('invoiceSentByMemberNumber'),
+    // Receipts and invoices uploaded for it, as JSON; the files themselves
+    // are in purchasing/receipt-files.
+    receiptsJson: text('receiptsJson').notNull().default('[]'),
+    outcome: text('outcome').notNull().$type<PurchaseRequestOutcome>(),
+    approval: text('approval').notNull().$type<PurchaseApproval>(),
+    outcomeReason: text('outcomeReason').notNull(),
+    yearlyBudgetPence: integer('yearlyBudgetPence').notNull(),
+    spentThisYearPence: integer('spentThisYearPence').notNull(),
+  }
+);
+
 export const trainingStatsNotificationTable = defineTable(
   sql`
     CREATE TABLE IF NOT EXISTS trainingStatsNotificationTable (
@@ -457,6 +719,7 @@ export const troubleTicketsTable = defineTable(
       submittedAt INTEGER NOT NULL,
       submittedName TEXT,
       submittedMemberNumber INTEGER,
+      providedMemberNumber INTEGER,
       submittedEmail TEXT,
       submittedEquipment TEXT,
       equipmentId TEXT,
@@ -475,6 +738,9 @@ export const troubleTicketsTable = defineTable(
     submittedAt: integer('submittedAt', {mode: 'timestamp_ms'}).notNull(),
     submittedName: text('submittedName'),
     submittedMemberNumber: integer('submittedMemberNumber'),
+    // Typed on the public form and not matched to the reporter; see the
+    // TroubleTicketCreated event.
+    providedMemberNumber: integer('providedMemberNumber'),
     submittedEmail: text('submittedEmail'),
     // The raw equipment string from the form; kept so the equipment link can be
     // re-resolved or overridden later.
@@ -619,6 +885,9 @@ createTables.push(
 createTables.push(
   sql`CREATE INDEX IF NOT EXISTS equipment_areaId_idx ON equipment (areaId);`
 );
+createTables.push(
+  sql`CREATE INDEX IF NOT EXISTS purchaseRequests_area_year_idx ON purchaseRequests (purchasingAreaId, budgetYear);`
+);
 
 // Event indices of status changes whose notification emails have been sent.
 export const troubleTicketNotificationsTable = defineTable(
@@ -633,6 +902,24 @@ export const troubleTicketNotificationsTable = defineTable(
     notifiedEventIndex: integer('notifiedEventIndex').primaryKey(),
     // Who was told, as a JSON list of addresses.
     recipientsJson: text('recipientsJson').notNull(),
+  }
+);
+
+// Purchase request events whose emails have been sent, and to whom.
+export const purchaseRequestNotificationsTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS purchaseRequestNotifications (
+      notifiedEventIndex INTEGER PRIMARY KEY,
+      requestId TEXT NOT NULL,
+      recipientMemberNumbersJson TEXT NOT NULL
+    )
+  `,
+  'purchaseRequestNotifications' as const,
+  {
+    notifiedEventIndex: integer('notifiedEventIndex').primaryKey(),
+    requestId: text('requestId').notNull(),
+    // Who was told, as a JSON list of member numbers.
+    recipientMemberNumbersJson: text('recipientMemberNumbersJson').notNull(),
   }
 );
 
@@ -764,5 +1051,144 @@ export const mailboxArchivedMessagesTable = defineTable(
     gmailMessageId: text('gmailMessageId').notNull().primaryKey(),
     reason: text('reason').notNull().$type<MailboxArchiveReason>(),
     archivedAt: integer('archivedAt', {mode: 'timestamp_ms'}).notNull(),
+  }
+);
+
+// Which machine each numbered e-ink display shows the trouble tickets of. A
+// display with no row here is not set up yet (see docs/eink-displays.md).
+export const einkDisplaysTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS einkDisplays (
+      displayNumber INTEGER PRIMARY KEY,
+      equipmentId TEXT NOT NULL
+    )
+  `,
+  'einkDisplays' as const,
+  {
+    displayNumber: integer('displayNumber').notNull().primaryKey(),
+    equipmentId: text('equipmentId').notNull().$type<UUID>(),
+  }
+);
+
+// In-person training sessions trainers have put on the calendar.
+export const trainingSessionsTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS trainingSessions (
+      id TEXT PRIMARY KEY,
+      equipmentId TEXT NOT NULL,
+      trainerMemberNumber INTEGER NOT NULL,
+      startsAt INTEGER NOT NULL,
+      endsAt INTEGER NOT NULL,
+      spaces INTEGER NOT NULL,
+      description TEXT NOT NULL,
+      signUpsCloseAt INTEGER NOT NULL,
+      cancelledAt INTEGER,
+      cancelReason TEXT
+    )
+  `,
+  'trainingSessions' as const,
+  {
+    id: text('id').notNull().primaryKey().$type<UUID>(),
+    equipmentId: text('equipmentId').notNull().$type<UUID>(),
+    trainerMemberNumber: integer('trainerMemberNumber').notNull(),
+    startsAt: integer('startsAt', {mode: 'timestamp_ms'}).notNull(),
+    endsAt: integer('endsAt', {mode: 'timestamp_ms'}).notNull(),
+    spaces: integer('spaces').notNull(),
+    description: text('description').notNull(),
+    signUpsCloseAt: integer('signUpsCloseAt', {mode: 'timestamp_ms'}).notNull(),
+    cancelledAt: integer('cancelledAt', {mode: 'timestamp_ms'}),
+    cancelReason: text('cancelReason'),
+  }
+);
+
+// Who is booked on each training session: members the trainer booked in when
+// arranging it, and members who signed up since.
+export const trainingSessionAttendeesTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS trainingSessionAttendees (
+      sessionId TEXT NOT NULL,
+      memberNumber INTEGER NOT NULL,
+      bookedAt INTEGER NOT NULL,
+      PRIMARY KEY (sessionId, memberNumber)
+    )
+  `,
+  'trainingSessionAttendees' as const,
+  {
+    sessionId: text('sessionId').notNull().$type<UUID>(),
+    memberNumber: integer('memberNumber').notNull(),
+    bookedAt: integer('bookedAt', {mode: 'timestamp_ms'}).notNull(),
+  }
+);
+
+// Which training session events have had their emails sent, so none is sent
+// twice (see TrainingSessionNotificationSent).
+export const trainingSessionNotificationsTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS trainingSessionNotifications (
+      notifiedEventIndex INTEGER PRIMARY KEY
+    )
+  `,
+  'trainingSessionNotifications' as const,
+  {
+    notifiedEventIndex: integer('notifiedEventIndex').notNull().primaryKey(),
+  }
+);
+
+// What a member needs before a machine's in-person training. A machine with
+// no row needs its quiz and nothing else.
+export const equipmentTrainingRequirementsTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS equipmentTrainingRequirements (
+      equipmentId TEXT PRIMARY KEY,
+      quizRequired INTEGER NOT NULL
+    )
+  `,
+  'equipmentTrainingRequirements' as const,
+  {
+    equipmentId: text('equipmentId').notNull().primaryKey().$type<UUID>(),
+    quizRequired: integer('quizRequired', {mode: 'boolean'}).notNull(),
+  }
+);
+
+// The machines a member must already be trained on first, one row each.
+export const equipmentTrainingPrerequisitesTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS equipmentTrainingPrerequisites (
+      equipmentId TEXT NOT NULL,
+      prerequisiteEquipmentId TEXT NOT NULL,
+      PRIMARY KEY (equipmentId, prerequisiteEquipmentId)
+    )
+  `,
+  'equipmentTrainingPrerequisites' as const,
+  {
+    equipmentId: text('equipmentId').notNull().$type<UUID>(),
+    prerequisiteEquipmentId: text('prerequisiteEquipmentId')
+      .notNull()
+      .$type<UUID>(),
+  }
+);
+
+// Members who have told a machine's trainers they would like to be trained on
+// it: when they first said so, and when they last did.
+export const trainingInterestTable = defineTable(
+  sql`
+    CREATE TABLE IF NOT EXISTS trainingInterest (
+      equipmentId TEXT NOT NULL,
+      memberNumber INTEGER NOT NULL,
+      firstExpressedAt INTEGER NOT NULL,
+      lastExpressedAt INTEGER NOT NULL,
+      PRIMARY KEY (equipmentId, memberNumber)
+    )
+  `,
+  'trainingInterest' as const,
+  {
+    equipmentId: text('equipmentId').notNull().$type<UUID>(),
+    memberNumber: integer('memberNumber').notNull(),
+    firstExpressedAt: integer('firstExpressedAt', {
+      mode: 'timestamp_ms',
+    }).notNull(),
+    lastExpressedAt: integer('lastExpressedAt', {
+      mode: 'timestamp_ms',
+    }).notNull(),
   }
 );

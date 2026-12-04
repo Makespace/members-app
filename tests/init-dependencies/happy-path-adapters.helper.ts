@@ -45,4 +45,8 @@ export const happyPathAdapters: Dependencies = {
   getSheetDataByMemberNumber: (_memberNumber: number) => TE.right([]),
   getEventByIndex: (_eventIndex: Int) => TE.right(O.none),
   getDeletedEventByIndex: (_eventIndex: Int) => TE.right(O.none),
+  receiptFiles: {
+    store: () => Promise.resolve(),
+    get: () => Promise.resolve(O.none),
+  },
 };

@@ -79,7 +79,7 @@ export const render = () => html`
       haven't read and acknowledged the agreement`),
       inProgress(html`Create a new owner's agreement that is up-to-date and
       readable`),
-      todo(html`Allow owners to re-read the agreement after they've signed
+      done(html`Allow owners to re-read the agreement after they've signed
       it`),
       todo(html`Prompt all owners to read and acknowledge it`),
 
@@ -87,8 +87,6 @@ export const render = () => html`
       todo(html`Dual confirmation for marking someone as trained: the trainer
       marks them as trained, then the trainee confirms by email that they were
       trained satisfactorily`),
-      todo(html`Filter inactive members out of the 'awaiting training'
-      lists`),
       inProgress(html`Remove 'trained' status for people who haven't been
       members for a while, or who have been banned - an admin linking a
       returning member's new number now chooses whether their old training
@@ -119,7 +117,8 @@ export const render = () => html`
       answering before a sign is printed with them`),
       done(html`Link each machine to its risk assessment, and show in one place
       which machines are still missing one`),
-      todo(html`Training scheduling in the app`),
+      done(html`Training scheduling in the app: trainers arrange sessions,
+      members sign up, and trainers are emailed as people join or leave`),
 
       heading(html`Membership payments`),
       done(html`Show a member's invoices to super-users, and say why an unpaid
@@ -129,6 +128,26 @@ export const render = () => html`
       nobody has to open each member in turn`),
       todo(html`Keep track of who has had their access removed for
       non-payment, so it can be put back when they pay`),
+
+      heading(html`Area budgets and purchasing`),
+      done(html`Purchasing areas: one or more areas sharing a yearly budget
+      (the craft room and art space share one), showing what has been spent
+      so far this calendar year`),
+      done(html`Choose which owners can request purchases for each purchasing
+      area`),
+      done(html`A purchase request form that says where the money comes from -
+      members paying for it, or the yearly budget - and whether a proposal is
+      needed (the purchasing area's small purchase amount or more in one go,
+      going over the budget, affecting other areas, or a health and safety
+      risk)`),
+      done(html`Set each purchasing area's small purchase amount: £500 for new
+      ones, while those set up before keep £1,000`),
+      done(html`Send a proposal with a request that needs one, with a risk
+      assessment for a health and safety risk`),
+      todo(html`Approve purchase requests and their proposals in the app, and
+      count only approved spending against the budget`),
+      todo(html`Let the owners of other areas a request affects know, so they
+      can give their input`),
 
       heading(html`Fob-based access control`),
       done(html`Record each member's Paxton fobs (fob id and access level)
