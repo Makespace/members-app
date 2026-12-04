@@ -13,3 +13,7 @@ export const generateRequestId: GenReqId = (req, res) => {
   res.setHeader(REQUEST_ID_HEADER, requestId);
   return requestId;
 };
+
+// The id to show someone as a reference for their request, if it has one.
+export const requestReference = (req: {id?: unknown}): string | undefined =>
+  typeof req.id === 'string' && req.id !== '' ? req.id : undefined;

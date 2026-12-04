@@ -135,15 +135,64 @@ describe('insertEventWithOptimisticConcurrencyControl', () => {
       const outage = Object.assign(new Error('fetch failed'), {
         code: 'SERVER_ERROR',
       });
+      const event = arbitaryEvent();
+      const result = await insertEventWithOptimisticConcurrencyControl(
+        event,
+        4 as t.Int,
+        failingClient(outage)
+      )();
+      const failure = E.isLeft(result) && result.left;
+      expect(failure).toMatchObject({
+        message: 'Failed to insert event into database',
+        payload: {
+          eventType: event.type,
+          eventIndex: 5,
+          error: {name: 'Error', message: 'fetch failed', code: 'SERVER_ERROR'},
+        },
+      });
+      expect(failure && failure.payload).toHaveProperty('durationMs');
+    });
+
+    it('reports the underlying reason the client wrapped the failure around', async () => {
+      const reset = Object.assign(new Error('read ECONNRESET'), {
+        code: 'ECONNRESET',
+      });
+      const closed = new Error('The WebSocket was closed', {cause: reset});
+      const wrapped = Object.assign(
+        new Error('HRANA_WEBSOCKET_ERROR: The WebSocket was closed', {
+          cause: closed,
+        }),
+        {name: 'LibsqlError', code: 'HRANA_WEBSOCKET_ERROR'}
+      );
       const result = await insertEventWithOptimisticConcurrencyControl(
         arbitaryEvent(),
         0 as t.Int,
-        failingClient(outage)
+        failingClient(wrapped)
       )();
       expect(E.isLeft(result) && result.left).toMatchObject({
-        message: 'Failed to insert event into database',
-        payload: {name: 'Error', message: 'fetch failed', code: 'SERVER_ERROR'},
+        payload: {
+          error: {
+            name: 'LibsqlError',
+            code: 'HRANA_WEBSOCKET_ERROR',
+            cause: {
+              message: 'The WebSocket was closed',
+              cause: {message: 'read ECONNRESET', code: 'ECONNRESET'},
+            },
+          },
+        },
       });
+    });
+
+    it("doesn't put the event's contents in the report", async () => {
+      const event = arbitaryEvent();
+      const result = await insertEventWithOptimisticConcurrencyControl(
+        event,
+        0 as t.Int,
+        failingClient(new Error('fetch failed'))
+      )();
+      expect(JSON.stringify(E.isLeft(result) && result.left)).not.toContain(
+        event.email
+      );
     });
   });
 });
