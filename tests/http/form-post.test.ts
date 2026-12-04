@@ -75,3 +75,53 @@ describe('formPost redirect on success', () => {
     expect(res.redirect).toHaveBeenCalledWith('/members');
   });
 });
+
+describe('formPost when the submission fails', () => {
+  const failingCommand: Command<Record<string, never>> = {
+    ...alwaysOkCommand,
+    process: () =>
+      TE.left({
+        status: StatusCodes.INTERNAL_SERVER_ERROR,
+        message: 'Failed to insert event into database',
+        payload: {error: {message: 'The WebSocket was closed'}},
+      }),
+  };
+
+  const submitWithId = async (id: unknown) => {
+    const deps = makeDeps();
+    const res = makeRes();
+    const req = Object.assign(makeReq({}), {id});
+    await formPost(deps, failingCommand, '/members')(req, res);
+    const sent = res.send.mock.calls as ReadonlyArray<[unknown]>;
+    return {deps, page: String(sent[0][0])};
+  };
+
+  it('gives the person a reference that finds the logged details', async () => {
+    const {deps, page} = await submitWithId('3f2b9c1e-request');
+
+    expect(page).toContain('Reference: <code>3f2b9c1e-request</code>');
+    expect(deps.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({requestId: '3f2b9c1e-request'}),
+      'Failed to handle form submission'
+    );
+  });
+
+  it('keeps the details themselves off the page', async () => {
+    const {page} = await submitWithId('3f2b9c1e-request');
+
+    expect(page).toContain('Failed to insert event into database');
+    expect(page).not.toContain('WebSocket');
+  });
+
+  it('escapes a reference supplied in the request', async () => {
+    const {page} = await submitWithId('<script>alert(1)</script>');
+
+    expect(page).not.toContain('<script>alert(1)</script>');
+  });
+
+  it('leaves the reference out when the request has none', async () => {
+    const {page} = await submitWithId(undefined);
+
+    expect(page).not.toContain('Reference');
+  });
+});

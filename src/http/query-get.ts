@@ -1,3 +1,4 @@
+import {requestReference} from './request-id';
 import {renderBanners, systemBanners, toBanner} from '../templates/banners';
 import * as TE from 'fp-ts/TaskEither';
 import {Dependencies} from '../dependencies';
@@ -44,12 +45,12 @@ export const sendQueryResult =
       result,
       TE.matchW(
         failure => {
-          deps.logger.error(failure, 'Failed respond to a query');
+          deps.logger.error({...failure, requestId: req.id}, 'Failed respond to a query');
           return failure.status === StatusCodes.UNAUTHORIZED
             ? res.redirect(logInPath)
             : res
                 .status(failure.status)
-                .send(oopsPage(sanitizeString(failure.message)));
+                .send(oopsPage(sanitizeString(failure.message), requestReference(req)));
         },
         match({
           CompleteHtmlPage: ({rendered}) => res.status(200).send(rendered),
