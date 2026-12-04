@@ -74,16 +74,29 @@ const renderMembers = (viewModel: ViewModel) => {
     member => member.recurlyStatus !== 'active'
   );
 
+  // Nobody active almost certainly means the Recurly cache is stale or empty
+  // rather than that every membership has lapsed, so don't fold the whole
+  // roster away: show everyone in one table and say why.
+  if (activeMembers.length === 0) {
+    return html`
+      <p>
+        No members show as active, so the Recurly data looks stale or
+        unavailable. Showing all members.
+      </p>
+      ${renderMemberTable(viewModel.members)}
+    `;
+  }
+
   return html`
     <h2>Active members (${safe(activeMembers.length.toString())})</h2>
-    ${activeMembers.length === 0
-      ? html` <p>No active members — see inactive members below.</p> `
-      : renderMemberTable(activeMembers)}
+    ${renderMemberTable(activeMembers)}
     ${inactiveMembers.length === 0
       ? html``
       : html`
           <details>
-            <summary>Inactive members (${safe(inactiveMembers.length.toString())})</summary>
+            <summary>
+              Inactive members (${safe(inactiveMembers.length.toString())})
+            </summary>
             ${renderMemberTable(inactiveMembers)}
           </details>
         `}

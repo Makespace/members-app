@@ -95,19 +95,18 @@ describe('members render', () => {
     ).toStrictEqual(['1', '2']);
   });
 
-  it('shows a hint when no members are active', () => {
+  it('shows everyone in one table with a stale-data note when no members are active', () => {
     const body = document.createElement('body');
     body.innerHTML = render({
-      members: [member(1, 'inactive'), member(2, 'inactive')],
+      members: [member(2, 'inactive'), member(1, 'inactive')],
     });
 
-    expect(primaryTable(body)).toBeUndefined();
-    expect(body.textContent).toContain(
-      'No active members — see inactive members below.'
-    );
-    expect(body.querySelector('details summary')!.textContent).toContain(
-      'Inactive members (2)'
-    );
+    expect(body.textContent).toContain('Recurly data looks stale');
+    expect(body.querySelector('details')).toBeNull();
+    expect(rows(primaryTable(body)!)).toStrictEqual([
+      {memberNumber: '1', status: 'inactive'},
+      {memberNumber: '2', status: 'inactive'},
+    ]);
   });
 
   it('shows a placeholder when there are no members', () => {
