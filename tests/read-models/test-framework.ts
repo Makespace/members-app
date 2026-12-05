@@ -317,6 +317,7 @@ export const initTestFramework = async (): Promise<TestFramework> => {
         decline: frameworkify(commands.purchaseRequest.decline),
         markBought: frameworkify(commands.purchaseRequest.markBought),
         markInvoiceSent: frameworkify(commands.purchaseRequest.markInvoiceSent),
+        correctCost: frameworkify(commands.purchaseRequest.correctCost),
         uploadReceipt: frameworkify(commands.purchaseRequest.uploadReceipt),
       },
       trainingSessions: {

@@ -186,6 +186,11 @@ export const initRoutes = (
       'mark-invoice-sent',
       commands.purchaseRequest.markInvoiceSent
     ),
+    ...command(
+      'purchase-requests',
+      'correct-cost',
+      commands.purchaseRequest.correctCost
+    ),
     // The receipt step: upload the receipt or invoice, or mark it sent.
     get(
       '/purchase-requests/send-receipt',

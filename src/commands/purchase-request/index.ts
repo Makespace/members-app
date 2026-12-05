@@ -6,6 +6,8 @@ import {decline} from './decline';
 import {declineForm} from './decline-form';
 import {markBought} from './mark-bought';
 import {markBoughtForm} from './mark-bought-form';
+import {correctCost} from './correct-cost';
+import {correctCostForm} from './correct-cost-form';
 import {markInvoiceSent} from './mark-invoice-sent';
 import {markInvoiceSentForm} from './mark-invoice-sent-form';
 import {uploadReceipt} from './upload-receipt';
@@ -30,6 +32,10 @@ export const purchaseRequest = {
   markInvoiceSent: {
     ...markInvoiceSent,
     ...markInvoiceSentForm,
+  },
+  correctCost: {
+    ...correctCost,
+    ...correctCostForm,
   },
   uploadReceipt,
 };

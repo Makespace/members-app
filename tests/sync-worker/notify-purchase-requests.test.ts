@@ -12,6 +12,7 @@ import {
 } from '../../src/sync-worker/notify_purchase_requests';
 import {TestFramework, initTestFramework} from '../read-models/test-framework';
 import {markBought} from '../../src/commands/purchase-request/mark-bought';
+import {correctCost} from '../../src/commands/purchase-request/correct-cost';
 import {markInvoiceSent} from '../../src/commands/purchase-request/mark-invoice-sent';
 import {uploadReceipt} from '../../src/commands/purchase-request/upload-receipt';
 import {notifyPurchaseReceipts} from '../../src/sync-worker/notify_purchase_receipts';
@@ -288,6 +289,68 @@ describe('purchase request notifications', () => {
         'Purchase request approved and bought: Bandsaw <b>blades</b>'
       );
       expect(emails[0].text).toContain('Bought for £54.00.');
+    });
+
+    describe('correcting the amount paid', () => {
+      const spent = () =>
+        framework.sharedReadModel.purchasing
+          .getAll(new Date())
+          .find(area => area.id === purchasingAreaId)?.spentThisYearPence;
+      const paidAt54 = async () => {
+        const id = await request('50');
+        await framework.commands.purchaseRequest.approve({
+          id,
+          note: undefined,
+          markBought: true,
+          actualCost: '54.00',
+          actor: asMember(PURCHASER),
+        });
+        return id;
+      };
+
+      it('changes what the budget counts', async () => {
+        const id = await paidAt54();
+        await framework.commands.purchaseRequest.correctCost({
+          id,
+          actualCost: '45.00',
+          actor: asMember(PURCHASER),
+        });
+        expect(spent()).toBe(4_500);
+        expect(framework.sharedReadModel.purchasing.getRequest(id)).toMatchObject({
+          value: {costCorrectedByMemberNumber: {value: PURCHASER}},
+        });
+      });
+
+      it('goes back to what was asked for when corrected to that', async () => {
+        const id = await paidAt54();
+        await framework.commands.purchaseRequest.correctCost({
+          id,
+          actualCost: '50.00',
+          actor: asMember(PURCHASER),
+        });
+        expect(spent()).toBe(5_000);
+      });
+
+      it('is for whoever could mark it paid, once paid', async () => {
+        const id = await paidAt54();
+        const canCorrect = (memberNumber: number) =>
+          correctCost.isAuthorized({
+            actor: asMember(memberNumber),
+            rm: framework.sharedReadModel,
+            input: {id, actualCost: '45.00'},
+          });
+        expect(canCorrect(PURCHASER)).toBe(true);
+        expect(canCorrect(SUPER_USER)).toBe(true);
+        expect(canCorrect(METAL_OWNER)).toBe(false);
+        const unpaid = await request('50');
+        await expect(
+          framework.commands.purchaseRequest.correctCost({
+            id: unpaid,
+            actualCost: '45.00',
+            actor: asMember(SUPER_USER),
+          })
+        ).rejects.toThrow();
+      });
     });
 
     it('tells everyone told about it once bought after being approved', async () => {

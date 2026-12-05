@@ -402,6 +402,13 @@ const PurchaseRequestReceiptUploaded = defineEvent(
   }
 );
 
+// Correcting what a paid purchase really cost, e.g. after a typo when
+// marking it paid. Null means it cost what was asked for.
+const PurchaseRequestCostCorrected = defineEvent('PurchaseRequestCostCorrected', {
+  id: tt.UUID,
+  actualCostPence: t.union([t.number, t.null]),
+});
+
 // An approved purchase request bought by a purchaser or super user.
 const PurchaseRequestBought = defineEvent('PurchaseRequestBought', {
   id: tt.UUID,
@@ -1051,6 +1058,7 @@ export const events = [
   PurchaseRequestApproved,
   PurchaseRequestDeclined,
   PurchaseRequestBought,
+  PurchaseRequestCostCorrected,
   PurchaseRequestInvoiceSent,
   PurchaseRequestReceiptUploaded,
   PurchaseRequestNotificationSent,
@@ -1157,6 +1165,7 @@ export const DomainEvent = t.union([
   PurchaseRequestApproved.codec,
   PurchaseRequestDeclined.codec,
   PurchaseRequestBought.codec,
+  PurchaseRequestCostCorrected.codec,
   PurchaseRequestInvoiceSent.codec,
   PurchaseRequestReceiptUploaded.codec,
   PurchaseRequestNotificationSent.codec,

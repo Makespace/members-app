@@ -263,6 +263,9 @@ export type PurchaseRequest = {
   boughtByMemberNumber: O.Option<number>;
   // What it really cost, when different from totalPence.
   actualCostPence: O.Option<number>;
+  // The latest correction of what it cost, once paid.
+  costCorrectedAt: O.Option<Date>;
+  costCorrectedByMemberNumber: O.Option<number>;
   // Once bought, its receipt or invoice first passed on to the accountant
   // (by uploading it, or by hand or email).
   invoiceSentAt: O.Option<Date>;

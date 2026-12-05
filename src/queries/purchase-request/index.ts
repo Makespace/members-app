@@ -74,6 +74,11 @@ export const purchaseRequest: Query = deps => (user, params, queryParams) =>
             O.chain(deps.sharedReadModel.members.getByMemberNumber),
             O.chain(member => member.name)
           ),
+          costCorrectorName: pipe(
+            request.costCorrectedByMemberNumber,
+            O.chain(deps.sharedReadModel.members.getByMemberNumber),
+            O.chain(member => member.name)
+          ),
           invoiceSenderName: pipe(
             request.invoiceSentByMemberNumber,
             O.chain(deps.sharedReadModel.members.getByMemberNumber),
