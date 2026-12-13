@@ -557,7 +557,11 @@ const equipmentCards = (viewModel: ViewModel) => {
             <section class="tt-home__card stack">
               <h2>Training</h2>
               <ul class="tt-home__stats">
-                ${stat(viewModel.training.activeTrainers, 'active trainers')}
+                ${statLink(
+                  viewModel.training.activeTrainers,
+                  'active trainers',
+                  '#trainers'
+                )}
                 ${stat(
                   viewModel.training.trainingsRecently,
                   'trainings in the last 30 days'
@@ -747,13 +751,14 @@ export const render = (viewModel: ViewModel) =>
             : html``}
           ${guideFact(viewModel)} ${riskAssessmentFact(viewModel)}
         </div>
-        ${equipmentCards(viewModel)} ${equipmentActions(viewModel)}
+        ${equipmentCards(viewModel)}
         ${viewModel.equipment.category === 'red'
           ? html`
-              <h2>Trainers</h2>
+              <h2 id="trainers">Trainers</h2>
               ${trainersList(viewModel.equipment.trainers)}
             `
           : html``}
+        ${equipmentActions(viewModel)}
       </div>
     `,
     toLoggedInContent(sanitizeString(viewModel.equipment.name))
