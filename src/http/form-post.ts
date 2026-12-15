@@ -1,3 +1,4 @@
+import {requestReference} from './request-id';
 import * as t from 'io-ts';
 import {Request, Response} from 'express';
 import {pipe} from 'fp-ts/lib/function';
@@ -66,10 +67,10 @@ export const formPost =
       ),
       TE.match(
         failure => {
-          deps.logger.error(failure, 'Failed to handle form submission');
+          deps.logger.error({...failure, requestId: req.id}, 'Failed to handle form submission');
           res
             .status(failure.status)
-            .send(oopsPage(sanitizeString(failure.message)));
+            .send(oopsPage(sanitizeString(failure.message), requestReference(req)));
         },
         () =>
           res.redirect(

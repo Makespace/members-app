@@ -1,3 +1,4 @@
+import {requestReference} from './request-id';
 import expressAsyncHandler from 'express-async-handler';
 import {Dependencies} from '../dependencies';
 import {flow, pipe} from 'fp-ts/lib/function';
@@ -70,12 +71,12 @@ const emailPost =
       TE.match(
         failure => {
           deps.logger.error(
-            failure,
+            {...failure, requestId: req.id},
             'Failed to handle request to send an email'
           );
           res
             .status(failure.status)
-            .send(oopsPage(sanitizeString(failure.message)));
+            .send(oopsPage(sanitizeString(failure.message), requestReference(req)));
         },
         () => {
           res

@@ -66,7 +66,7 @@ export const apiPost =
       ),
       TE.match(
         failure => {
-          deps.logger.error(failure, 'API call failed');
+          deps.logger.error({...failure, requestId: req.id}, 'API call failed');
           res.status(failure.status).send(failure);
         },
         ({status, message}) => res.status(status).send({message})

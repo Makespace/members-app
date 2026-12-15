@@ -1,3 +1,4 @@
+import {requestReference} from './request-id';
 import {renderBanners, systemBanners, toBanner} from '../templates/banners';
 import {Request, Response} from 'express';
 import * as O from 'fp-ts/Option';
@@ -75,10 +76,10 @@ export const formGet =
       ),
       TE.matchW(
         failure => {
-          deps.logger.error(failure, 'Failed to show form to a user');
+          deps.logger.error({...failure, requestId: req.id}, 'Failed to show form to a user');
           res
             .status(failure.status)
-            .send(oopsPage(sanitizeString(failure.message)));
+            .send(oopsPage(sanitizeString(failure.message), requestReference(req)));
         },
         page => res.status(200).send(page)
       )
